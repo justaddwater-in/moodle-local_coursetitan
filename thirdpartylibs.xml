@@ -37,4 +37,12 @@
     <license>MIT</license>
     <repository>https://github.com/composer/composer</repository>
   </library>
+  <library>
+    <location>thirdparty/grapesjs</location>
+    <name>GrapesJS</name>
+    <description>Local visual editor for authoring SCORM screens.</description>
+    <version>0.22.14</version>
+    <license>BSD-3-Clause</license>
+    <repository>https://github.com/GrapesJS/grapesjs</repository>
+  </library>
 </libraries>

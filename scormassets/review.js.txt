@@ -1,0 +1,103 @@
+/* Authoring bridge, loaded only by CourseTitan's sandboxed review. */
+(() => {
+    const data = JSON.parse(document.getElementById('content').textContent);
+    const canvas = document.querySelector('#screen, #slide');
+    const selector = 'h1,h2,legend,.reading,.activity-card,.options,.teaching-image,#intro,#slide p,.lesson-block p,fieldset';
+    const style = document.createElement('style');
+    style.textContent = '.review-target:hover,.review-target:focus-visible{outline:2px dashed #7053f5;cursor:pointer}' +
+        '.review-target.editing-block{outline:3px solid #7053f5}' +
+        '.review-tools{position:fixed;z-index:20;bottom:.65rem;right:.65rem;display:flex;gap:.4rem;' +
+        'align-items:center;padding:.35rem;background:white;color:#181e36;border:1px solid #7053f5;border-radius:.45rem}' +
+        '.review-tools[hidden]{display:none}';
+    document.head.append(style);
+
+    const tools = document.createElement('div');
+    tools.className = 'review-tools';
+    tools.hidden = true;
+    const badge = document.createElement('span');
+    const rewrite = document.createElement('button');
+    rewrite.type = 'button';
+    rewrite.textContent = data.review_labels.rewrite;
+    tools.append(badge, rewrite);
+    document.body.append(tools);
+    let activeBlock;
+    let blockLabel = '';
+    let editing = false;
+
+    function send(node, field) {
+        const topic = node?.closest('[id^="topic-"],[id^="check-"]');
+        let position = Number(canvas.dataset.position ?? -1);
+        if (topic) {
+            const [kind, number] = topic.id.split('-');
+            position = Number(number) - 1 + (kind === 'check' ? data.slides.length : 0);
+        } else if (node?.closest('header') && !node.closest('.coursebar') || node?.matches('h1')) {
+            position = data.units ? 0 : -1;
+        }
+        parent.postMessage({type: 'coursetitan-select', revision: data.review_revision, position, field}, '*');
+    }
+
+    function fieldFor(node) {
+        if (node.matches('img')) { return 'image'; }
+        if (node.closest('legend,fieldset,.options,.screen--assessment,[data-kind="question"]') || node.matches('.option')) { return 'text'; }
+        if (node.matches('h1,h2')) { return 'title'; }
+        if (node.closest('.activity-card')) { return node.closest('details') ? 'activities/0/reveal' : 'activities/0/prompt'; }
+        return node.closest('.screen--teaching,.lesson-block,#slide') ? 'body' : 'intro';
+    }
+
+    function mark(node, select) {
+        activeBlock = node;
+        blockLabel = (node.closest('.screen,.lesson-block,fieldset,#slide')?.querySelector('h2,legend')?.textContent ||
+            node.getAttribute('alt') || node.textContent).trim().slice(0, 80);
+        if (select) {
+            document.querySelector('.editing-block')?.classList.remove('editing-block');
+            node.classList.add('editing-block');
+            editing = true;
+            send(node, fieldFor(node));
+        }
+        badge.textContent = (editing ? data.review_labels.editing : '✎') + ' · ' + blockLabel;
+        rewrite.hidden = fieldFor(node) === 'image' || Boolean(node.closest('.screen--reference'));
+        tools.hidden = false;
+    }
+
+    function decorate() {
+        document.querySelectorAll(selector).forEach(node => {
+            if (node.closest('.screen--reference') || (node.matches('h2') && node.closest('#knowledge-checks') &&
+                    !node.closest('fieldset'))) { return; }
+            node.classList.add('review-target');
+            if (!node.hasAttribute('tabindex')) { node.tabIndex = 0; }
+        });
+    }
+
+    rewrite.addEventListener('click', () => {
+        if (activeBlock?.isConnected) {
+            const field = fieldFor(activeBlock);
+            send(activeBlock, 'rewrite:' + field);
+        }
+    });
+    new MutationObserver(() => {
+        tools.hidden = true;
+        editing = false;
+        activeBlock = null;
+        decorate();
+        send(null);
+    }).observe(canvas, {attributes: true, attributeFilter: ['data-position']});
+
+    document.addEventListener('pointerover', event => {
+        const node = event.target.closest('.review-target');
+        if (node) { mark(node, false); }
+    });
+    document.addEventListener('click', event => {
+        const anchor = event.target.closest('a[href^="#"]');
+        const topic = anchor && document.getElementById(anchor.hash.slice(1));
+        if (topic?.matches('.lesson-block')) { send(topic); }
+        const node = event.target.closest('.review-target');
+        if (node) { mark(node, true); }
+    });
+    document.addEventListener('keydown', event => {
+        if (event.target.classList.contains('review-target') && ['Enter', ' '].includes(event.key)) {
+            event.preventDefault();
+            mark(event.target, true);
+        }
+    });
+    decorate();
+})();

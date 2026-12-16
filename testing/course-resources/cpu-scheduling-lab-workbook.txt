@@ -1,0 +1,36 @@
+CAMPUS COMPUTE LAB — CPU SCHEDULING WORKBOOK
+
+SHARED WORKLOAD
+process,arrival,burst
+A,0,5
+B,1,3
+C,2,1
+
+MODEL AND EVENT RULES
+One CPU, no I/O, and no context-switch overhead in the base simulation. Times are integer units and intervals are half-open; 0–2 includes time 0 and excludes time 2. Turnaround = completion − arrival. Response = first dispatch − arrival. For these CPU-only jobs, waiting = turnaround − CPU burst.
+
+FCFS dispatches the earliest arrival among ready processes. Non-preemptive SJF chooses the shortest burst among ready processes and runs it to completion. SRTF chooses the shortest remaining CPU requirement at each scheduling decision. If a new arrival ties the currently running process in SRTF, keep the current process. Break remaining ties by arrival time, then process ID. Round Robin uses a FIFO ready queue with a quantum of 2. At a quantum boundary, process any completion, enqueue same-time arrivals, then requeue the interrupted process if it still has work.
+
+WORKED TRACE AND ANSWER KEY
+FCFS: A 0–5, B 5–8, C 8–9. Waiting and response times for A, B, C are 0, 4, and 6. Mean waiting is 10/3 units. C's worst-case response is 6 units.
+
+SJF: A 0–5, C 5–6, B 6–9. Waiting and response times for A, B, C are 0, 5, and 3. Mean waiting is 8/3 units. At time 0, only A is ready, so SJF starts A even though shorter jobs will arrive later.
+
+SRTF: A 0–1, B 1–2, C 2–3, B 3–5, A 5–9. Waiting times for A, B, C are 4, 1, and 0. Mean waiting is 5/3 units. All three response times are 0, but A still waits for 4 units after its initial dispatch. This shows why response and waiting measure different effects.
+
+Round Robin: A 0–2, B 2–4, C 4–5, A 5–7, B 7–8, A 8–9. Immediately before the dispatch at time 2, the queue is B, C, A. Response times for A, B, C are 0, 1, and 2, making mean response 1 unit. Waiting times are 4, 4, and 2, making mean waiting 10/3 units. C completes at time 5, so its turnaround is 3 units.
+
+GUIDED EXPERIMENTS
+Move C's arrival to time 0 and keep all bursts unchanged. FCFS with the stated tie-break runs A 0–5, C 5–6, then B 6–9. SJF runs C 0–1, B 1–4, then A 4–9. Ask which policy minimizes this workload's mean waiting time and what it costs the longest process.
+
+Add a fixed overhead charge of 0.2 time units for each direct switch between different processes in the original Round Robin timeline. Do not charge the initial dispatch or transitions to idle. There are five direct switches, so the simple accounting result is 1.0 time unit of overhead. If overhead is simulated as elapsed time, arrivals can occur during a switch. The simulator must define the event rules in that case.
+
+SIMULATOR FIXTURES
+Simultaneous arrivals: K arrives at 0 and needs 2 units. L arrives at 0 and needs 1. FCFS runs K 0–2 then L 2–3 by ID tie-break. SJF runs L 0–1 then K 1–3.
+
+Idle gap: G arrives at 0 and needs 1 unit. H arrives at 4 and needs 2. The CPU is idle from time 1 to 4. Both jobs have response time 0, regardless of the idle period.
+
+Completion at a quantum boundary: Q arrives at 0 and needs 2 units. R arrives at 2 and needs 1. Under Round Robin with quantum 2, Q runs 0–2 and completes. R runs 2–3. Q never returns to the ready queue.
+
+CAPSTONE VERIFICATION
+For every fixture, confirm that each process receives its full burst, never runs before arrival, and completes exactly once. No two processes may run simultaneously. A process that completes at a quantum boundary must never be requeued. Report the start and end of each interval, the reason the interval ended, and the queue before the next dispatch. In the written recommendation, compare response and waiting metrics and explain how a different arrival pattern or switch cost might change the decision.

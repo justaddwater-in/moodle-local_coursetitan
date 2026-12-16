@@ -1,0 +1,27 @@
+html[data-theme=corporate] { --canvas:#edf4fa; --paper:#fff; --ink:#132f47; --nav:#133149; --accent:#11658a; --accent-strong:#0c4d6a; }
+html[data-theme=botanical] { --canvas:#eef5ed; --paper:#fffff9; --ink:#17372d; --nav:#1b4033; --accent:#316a50; --accent-strong:#235339; }
+html[data-theme=midnight] { --canvas:#1c2434; --paper:#293346; --ink:#f1f3fc; --muted:#c8d0e0; --nav:#121927; --accent:#6752bb; --accent-strong:#5945ac; --line:#53627a; }
+html[data-theme]:not([data-theme=clean]) body, html[data-theme]:not([data-theme=clean]) .screen { background:var(--canvas); color:var(--ink); }
+html[data-theme]:not([data-theme=clean]) .screen h2 { color:var(--ink); }
+html[data-theme]:not([data-theme=clean]) .reading, html[data-theme]:not([data-theme=clean]) .article-layout main,
+html[data-theme]:not([data-theme=clean]) #slide { background:var(--paper); color:var(--ink); }
+html[data-theme]:not([data-theme=clean]) .article-layout header { background:var(--nav); }
+.ct-block-takeaways,.ct-block-reflection,.ct-block-flip { padding:1rem; border-radius:.65rem; background:#e4f2ed; color:#193e33; }
+.ct-block-reflection { background:#fff3d9; color:#503c19; }
+.ct-block-flip { background:#efe9fb; color:#352553; }
+.ct-block-spacer { height:2rem; }
+.ct-block-code { padding:1rem; border-radius:.5rem; background:#192339; color:#f1f6ff; white-space:pre-wrap; }
+.ct-block-table { width:100%; border-collapse:collapse; }
+.ct-block-table th,.ct-block-table td { padding:.5rem; border:1px solid #afbac9; text-align:start; }
+.ct-block-steps li { padding:.35rem; }
+
+.ct-quiz-row { display:flex; align-items:center; gap:.65rem; padding:.5rem; }
+.ct-quiz-row select,.ct-quiz-row input[type=text] { max-width:60%; padding:.4rem; }
+
+.ct-block-video, .ct-block-knowledgecheck { padding: 1rem; border: 1px solid #d5dced; border-radius: .75rem; color: var(--ink, #172033); background: var(--paper, #fff); }
+.ct-block-video video { display: block; width: 100%; max-height: 65vh; margin-top: .65rem; background: #151a28; }
+.ct-block-video figcaption, .ct-block-knowledgecheck > :first-child { font-weight: 650; }
+.ct-answer-preview, .ct-block-knowledgecheck button.option { display: block; width: 100%; margin-top: .5rem; padding: .65rem .85rem; text-align: start; border: 1px solid #c4cce0; border-radius: .5rem; }
+
+.ct-block-video [hidden] { display: none; }
+.ct-video-error { margin: .65rem 0 0; padding: .65rem .8rem; border: 1px dashed currentColor; border-radius: .5rem; }

@@ -55,13 +55,13 @@ final class validator_test extends \advanced_testcase {
      */
     public function test_quiz_rules(): void {
         $mc = ['type' => 'multichoice', 'name' => 'Q', 'text_html' => '<p>Q?</p>', 'truefalse_answer' => false,
-            'general_feedback' => '', 'options' => [
-                ['text' => 'A', 'is_correct' => true, 'feedback' => ''],
-                ['text' => 'B', 'is_correct' => true, 'feedback' => ''],
-                ['text' => 'C', 'is_correct' => false, 'feedback' => ''],
+            'general_feedback' => 'A is the correct result.', 'options' => [
+                ['text' => 'A', 'is_correct' => true, 'feedback' => 'This is the expected result.'],
+                ['text' => 'B', 'is_correct' => true, 'feedback' => 'Check the first step.'],
+                ['text' => 'C', 'is_correct' => false, 'feedback' => 'Check the units.'],
             ]];
         $tf = ['type' => 'TRUEFALSE', 'name' => 'T', 'text_html' => 'T?', 'truefalse_answer' => true,
-            'general_feedback' => '', 'options' => [['text' => 'x', 'is_correct' => true, 'feedback' => '']]];
+            'general_feedback' => 'The condition is present.', 'options' => [['text' => 'x', 'is_correct' => true, 'feedback' => '']]];
         $data = ['intro' => 'i', 'questions' => [$mc, $tf, $tf]];
         $errors = validator::module('quiz', $data, 3);
         $this->assertCount(1, $errors);
@@ -71,6 +71,13 @@ final class validator_test extends \advanced_testcase {
 
         $data['questions'][0]['options'][1]['is_correct'] = false;
         $this->assertSame([], validator::module('quiz', $data, 3));
+
+        $data['questions'][0]['options'][1]['feedback'] = ' ';
+        $data['questions'][1]['general_feedback'] = '<p>&nbsp;</p>';
+        $errors = validator::module('quiz', $data, 3);
+        $this->assertCount(2, $errors);
+        $this->assertStringContainsString('needs feedback for option', $errors[0]);
+        $this->assertStringContainsString('needs feedback explaining the correct answer', $errors[1]);
     }
 
     /**
@@ -98,8 +105,14 @@ final class validator_test extends \advanced_testcase {
             }
         };
         $check(schema::outline());
+        $check(schema::course_plan());
+        $check(schema::course_plan(true));
+        $check(schema::section_plan(schema::STANDARD_TYPES));
+        $check(schema::source_notes());
         foreach (schema::MODULE_TYPES as $type) {
             $check(schema::module($type));
         }
+        $check(schema::module('scorm', true));
+        $check(schema::scorm_screen_expansion());
     }
 }

@@ -40,6 +40,26 @@ class gemini extends base {
     }
 
     /**
+     * Request a generated image from the same provider selected for the draft.
+     *
+     * @param string $description Image brief.
+     * @return string Base64-encoded raster.
+     */
+    public function generate_image(string $description): string {
+        $result = $this->post_json(self::ENDPOINT . 'gemini-2.5-flash-image:generateContent',
+            ['x-goog-api-key: ' . $this->apikey], [
+                'contents' => [['parts' => [['text' => $description]]]],
+                'generationConfig' => ['responseModalities' => ['IMAGE'], 'imageConfig' => ['aspectRatio' => '3:2']],
+            ]);
+        foreach ($result['candidates'][0]['content']['parts'] ?? [] as $part) {
+            if (empty($part['thought']) && !empty($part['inlineData']['data'])) {
+                return $part['inlineData']['data'];
+            }
+        }
+        return '';
+    }
+
+    /**
      * Build the generateContent request body (public for unit tests).
      *
      * @param string $system

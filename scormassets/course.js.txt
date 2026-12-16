@@ -1,0 +1,526 @@
+/* Trusted CourseTitan full-course SCORM 1.2 player. */
+(function() {
+    'use strict';
+
+    const byId = (id) => document.getElementById(id);
+    const data = JSON.parse(byId('content').textContent);
+    document.documentElement.dataset.theme = data.theme || 'clean';
+    const viewport = byId('viewport');
+    const main = byId('course-main');
+    const contents = byId('contents');
+    const contentsToggle = byId('contents-toggle');
+    const screen = byId('screen');
+    const status = byId('status');
+    const previous = byId('previous');
+    const next = byId('next');
+    const frames = [];
+    const questions = [];
+    const menu = [];
+    const activityLabels = {
+        worked_example: ['Worked example', 'Reveal the solution'],
+        practice: ['Guided practice', 'Check your work'],
+        reflection: ['Reflection', 'Compare your reasoning']
+    };
+
+    function chapter(title, body, context = '', level = '', unit = null, image = null, format = null, blocks = null) {
+        menu.push({index: frames.length, title, level, unit});
+        frames.push({title, body, image, format, blocks, context, kind: level || 'overview'});
+    }
+
+    if (!data.hide_intro) { chapter(data.title, data.intro, '', '', null, data.image, data.format, data.blocks); }
+    data.units.forEach((unit, unitIndex) => {
+        const label = 'Unit ' + (unitIndex + 1);
+        if (!unit.hide_intro) { chapter(unit.title, unit.intro, label, 'unit', unitIndex, unit.image, unit.format, unit.blocks); }
+        unit.lessons.forEach((lesson) => {
+            const context = label + ' · ' + unit.title;
+            if (!lesson.hide_intro) { chapter(lesson.title, lesson.intro, context, 'lesson', unitIndex, lesson.image, lesson.format, lesson.blocks); }
+            if (lesson.hide_intro && (lesson.slides.length || lesson.questions.length)) {
+                menu.push({index: frames.length, title: lesson.title, level: 'lesson', unit: unitIndex});
+            }
+            const lessonContext = label + ' · ' + lesson.title;
+            lesson.slides.forEach(({title, body, activities, image, format, blocks}) => frames.push({
+                title, body, image, format, blocks, context: lessonContext, kind: 'teaching', activity: activities && activities[0]
+            }));
+            if (!lesson.hide_source && lesson.source_quotes?.length) {
+                frames.push({title: 'Source reference', quotes: lesson.source_quotes, context: lessonContext, kind: 'reference'});
+            }
+            lesson.questions.forEach((question, index) => {
+                frames.push({
+                    title: question.heading?.trim() || question.text,
+                    context: lessonContext + ' · Check ' + (index + 1) + ' of ' + lesson.questions.length,
+                    question: questions.length,
+                    blocks: question.blocks,
+                    format: question.heading?.trim() ? null : {title: question.format?.text},
+                    kind: 'assessment'
+                });
+                questions.push(question);
+            });
+        });
+    });
+    if (!data.hide_completion) { chapter('Course completion', '', '', 'completion'); }
+    const finalIndex = frames.length - 1;
+
+    let position = 0;
+    let visited = frames.map(() => false);
+    let answers = questions.map(() => null);
+    let completed = false;
+    let saveTimer = null;
+    let dirty = false;
+    let contentsOpen = false;
+    let jumpScrollTop = null;
+    const questionUpdates = [];
+    const completionMessage = element('p');
+    const completeButton = element('button');
+    completeButton.type = 'button';
+    completeButton.addEventListener('click', finishOrResume);
+
+    function findApi(start) {
+        try {
+            let current = start;
+            for (let depth = 0; current && depth < 100; depth++) {
+                if (current.API) {
+                    return current.API;
+                }
+                if (current.parent === current) {
+                    break;
+                }
+                current = current.parent;
+            }
+        } catch (error) {
+            // Standalone or cross-origin embed.
+        }
+        return null;
+    }
+
+    const api = findApi(window) || findApi(window.opener);
+    const active = Boolean(api && api.LMSInitialize('') === 'true');
+    if (!active) {
+        status.textContent = 'Progress is available for this session only.';
+    }
+
+    function firstUnfinished() {
+        return frames.findIndex((frame, index) => frame.kind !== 'completion' &&
+            (!visited[index] || (frame.question !== undefined && answers[frame.question] === null)));
+    }
+
+    if (active) {
+        try {
+            const state = JSON.parse(api.LMSGetValue('cmi.suspend_data') || 'null');
+            if (state && Number.isInteger(state.position) && state.position >= 0 && state.position <= finalIndex &&
+                typeof state.visited === 'string' && state.visited.length === frames.length && /^[01]+$/.test(state.visited) &&
+                (typeof state.answers === 'string' || Array.isArray(state.answers)) && state.answers.length === questions.length &&
+                Array.from(state.answers).every((value, index) =>
+                    value === '-' || value === null || coursetitanQuizValid(questions[index], typeof value === 'string' && /^[0-3]$/.test(value) ? Number(value) : value))) {
+                position = state.position;
+                visited = Array.from(state.visited, (value) => value === '1');
+                answers = Array.from(state.answers, (value) => value === '-' || value === null ? null : Number(value));
+                completed = state.completed === true && firstUnfinished() === -1;
+            }
+        } catch (error) {
+            // An invalid bookmark starts a fresh attempt.
+        }
+    }
+
+    function score() {
+        return coursetitanScore(questions, answers);
+    }
+
+    function save() {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+        if (!active || !dirty) {
+            return;
+        }
+        // At the maximum course size, the two compact strings still fit in SCORM 1.2 suspend data.
+        const state = JSON.stringify({
+            position,
+            visited: visited.map((value) => value ? '1' : '0').join(''),
+            answers,
+            completed
+        });
+        const values = {
+            'cmi.core.lesson_location': position,
+            'cmi.suspend_data': state,
+            'cmi.core.exit': completed ? '' : 'suspend',
+            'cmi.core.lesson_status': completed ? 'completed' : 'incomplete'
+        };
+        if (completed && questions.length) {
+            values['cmi.core.score.min'] = 0;
+            values['cmi.core.score.max'] = 100;
+            values['cmi.core.score.raw'] = Math.round(100 * score() / coursetitanPossible(questions));
+        }
+        const results = Object.entries(values).map(([key, value]) => api.LMSSetValue(key, String(value)));
+        const committed = api.LMSCommit('') === 'true';
+        dirty = !committed || results.some((result) => result !== 'true');
+        status.textContent = dirty ? 'Progress could not be saved. Keep this activity open and try again.' : '';
+    }
+
+    function scheduleSave() {
+        if (active) {
+            dirty = true;
+            if (saveTimer === null) {
+                saveTimer = setTimeout(save, 500);
+            }
+        }
+    }
+
+    function element(tag, text = '') {
+        const item = document.createElement(tag);
+        item.textContent = text;
+        return item;
+    }
+
+    function addBody(panel, body) {
+        body.split(/\n\s*\n/).filter((text) => text.trim()).forEach((text) => {
+            const block = text.match(/^\s*(Worked example|Try it|Code example)\s*:\s*([\s\S]+)/i);
+            if (!block) {
+                const lines = text.trim().split(/\r?\n/);
+                const bullet = /^\s*[-*]\s+(.+)$/;
+                const numbered = /^\s*\d+[.)]\s+(.+)$/;
+                const listPattern = lines.every((line) => bullet.test(line)) ? bullet
+                    : (lines.every((line) => numbered.test(line)) ? numbered : null);
+                if (listPattern) {
+                    const list = element(listPattern === bullet ? 'ul' : 'ol');
+                    lines.forEach(line => coursetitanParagraph(list, 'li', line.match(listPattern)[1]));
+                    panel.append(list);
+                } else {
+                    coursetitanParagraph(panel, 'p', text);
+                }
+            } else if (block[1].toLowerCase() === 'code example') {
+                const code = element('pre');
+                code.append(element('code', block[2]));
+                panel.append(code);
+            } else {
+                const details = element('details');
+                details.append(element('summary', block[1]), element('p', block[2]));
+                panel.append(details);
+            }
+        });
+    }
+
+    function addActivity(container, activity, index) {
+        const [label, action] = activityLabels[activity.type];
+        const card = element('aside');
+        card.className = 'activity-card';
+        const title = element('h3', label);
+        title.id = 'activity-heading-' + index;
+        card.setAttribute('aria-labelledby', title.id);
+        card.append(title);
+        const prompt = element('div');
+        addBody(prompt, activity.prompt);
+        coursetitanDecorate(prompt, activity.format?.prompt);
+        card.append(prompt);
+        const response = element('details');
+        response.append(element('summary', action));
+        const reveal = element('div');
+        addBody(reveal, activity.reveal);
+        coursetitanDecorate(reveal, activity.format?.reveal);
+        response.append(reveal);
+        card.append(response);
+        container.append(card);
+    }
+
+    function addQuestion(panel, index, heading) {
+        const question = questions[index];
+        const options = element('div');
+        options.className = 'options';
+        options.setAttribute('role', 'group');
+        options.setAttribute('aria-labelledby', heading.id);
+        if (question.heading?.trim()) {
+            const prompt = element('p', question.text);
+            coursetitanDecorate(prompt, question.format?.text);
+            prompt.id = 'question-prompt-' + index;
+            prompt.className = 'question-prompt';
+            options.setAttribute('aria-labelledby', prompt.id);
+            panel.append(prompt);
+        }
+        panel.append(options);
+        const update = coursetitanQuestion(options, question, answers[index], completed, answer => {
+            answers[index] = answer;
+            update(answer, completed);
+            refreshProgress();
+            scheduleSave();
+        });
+        questionUpdates[index] = update;
+    }
+
+    function showContents(open, focus = true) {
+        contentsOpen = open;
+        main.classList.toggle('contents-open', open);
+        contentsToggle.setAttribute('aria-expanded', String(open));
+        contentsToggle.textContent = open ? 'Close units' : 'Units';
+        if (focus) {
+            if (open) {
+                contents.querySelector('[aria-current]')?.focus();
+            } else {
+                contentsToggle.focus();
+            }
+        }
+    }
+
+    function addCertificate(panel, preview) {
+        const card = element('section');
+        card.className = 'course-certificate';
+        const title = element('h3', data.certificate_title?.trim() || 'Certificate of Completion');
+        const learner = preview ? 'Sample learner' : api.LMSGetValue('cmi.core.student_name');
+        card.append(title, element('p', 'Presented to'), element('strong', learner), element('p', 'for completing'),
+            element('p', data.title));
+        if (!preview) {
+            const print = element('button', 'Print certificate');
+            print.type = 'button';
+            print.addEventListener('click', () => {
+                document.documentElement.classList.add('printing-certificate');
+                window.addEventListener('afterprint', () => document.documentElement.classList.remove('printing-certificate'),
+                    {once: true});
+                window.print();
+            });
+            card.append(print);
+        }
+        panel.append(card);
+    }
+
+    function renderSection(frame, index) {
+        const panel = element('section');
+        panel.className = 'screen screen--' + frame.kind;
+        panel.setAttribute('aria-labelledby', 'screen-heading-' + index);
+        if (frame.context) {
+            const context = element('p', frame.context);
+            context.className = 'context';
+            panel.append(context);
+        }
+        const heading = element('h2', frame.title);
+        coursetitanDecorate(heading, frame.format?.title);
+        heading.id = 'screen-heading-' + index;
+        heading.tabIndex = -1;
+        panel.append(heading);
+        coursetitanBlocks(panel, frame.blocks, 'before');
+        if (frame.question !== undefined) {
+            addQuestion(panel, frame.question, heading);
+        } else if (frame.quotes) {
+            const quotes = element('ul');
+            quotes.className = 'source-quotes';
+            frame.quotes.forEach((quote) => quotes.append(element('li', quote)));
+            panel.append(quotes);
+        } else if (frame.kind === 'completion') {
+            panel.append(completionMessage, completeButton);
+        } else {
+            const layout = element('div');
+            layout.className = frame.activity ? 'screen-content with-activity' : 'screen-content';
+            const reading = element('div');
+            reading.className = 'reading';
+            addBody(reading, frame.body);
+            coursetitanDecorate(reading, frame.format?.body || frame.format?.intro);
+            if (frame.image) {
+                const image = coursetitanImage(frame.image);
+                if (frame.image.placement === 'before') {
+                    reading.prepend(image);
+                } else {
+                    reading.append(image);
+                }
+            }
+            layout.append(reading);
+            if (frame.activity) {
+                addActivity(layout, frame.activity, index);
+            }
+            panel.append(layout);
+        }
+        coursetitanBlocks(panel, frame.blocks, 'after');
+        return panel;
+    }
+
+    const sections = frames.map(renderSection);
+    screen.append(...sections);
+    const completionPanel = data.hide_completion ? element('section') : sections[finalIndex];
+    if (data.hide_completion) {
+        completionPanel.className = 'screen screen--completion';
+        completionPanel.append(completionMessage, completeButton);
+        screen.append(completionPanel);
+    }
+    if (!active && data.preview_screen === finalIndex && !data.hide_completion && data.certificate_enabled === true) {
+        addCertificate(completionPanel, true);
+    }
+
+    function refreshProgress() {
+        byId('progress').value = visited.filter(Boolean).length;
+        const unfinished = firstUnfinished();
+        completeButton.textContent = completed ? 'Completed' : unfinished < 0 ? 'Complete course' : 'Resume course';
+        completeButton.disabled = completed;
+        const answered = answers.filter(answer => answer !== null).length;
+        completionMessage.textContent = completed
+            ? (questions.length ? 'Course completed. Knowledge check score: ' + score() + ' / ' +
+                coursetitanPossible(questions) + '.' : 'Course completed.')
+            : (questions.length ? answered + ' of ' + questions.length + ' knowledge checks answered. ' : '') +
+                (unfinished < 0 ? 'You can now complete the course.' : 'Read each section and answer all knowledge checks.');
+    }
+
+    function updatePosition(index) {
+        position = index;
+        screen.dataset.position = index;
+        let current = menu[0];
+        menu.forEach((entry) => {
+            entry.button.removeAttribute('aria-current');
+            if (entry.index <= position) {
+                current = entry;
+            }
+        });
+        menu.forEach((entry) => {
+            entry.item.hidden = entry.level === 'lesson' && entry.unit !== current?.unit;
+            entry.item.classList.toggle('is-current-unit', entry.level === 'unit' && entry.unit === current?.unit);
+        });
+        if (current) {
+            current.button.setAttribute('aria-current', 'location');
+            const top = current.item.offsetTop;
+            const bottom = top + current.item.offsetHeight;
+            if (top < contents.scrollTop) {
+                contents.scrollTop = top;
+            } else if (bottom > contents.scrollTop + contents.clientHeight) {
+                contents.scrollTop = bottom - contents.clientHeight;
+            }
+        }
+        byId('position').textContent = 'Screen ' + (position + 1) + ' of ' + frames.length;
+        previous.disabled = position === 0;
+        next.disabled = position === finalIndex;
+    }
+
+    function go(index, focus = true) {
+        const target = sections[index];
+        if (!target) { return; }
+        showContents(false, false);
+        viewport.scrollTop = target.offsetTop;
+        jumpScrollTop = viewport.scrollTop;
+        if (focus) { target.querySelector('h2').focus({preventScroll: true}); }
+        visited[index] = true;
+        updatePosition(index);
+        refreshProgress();
+        scheduleSave();
+    }
+
+    function showCompletion() {
+        refreshProgress();
+        if (active && completed && data.certificate_enabled === true) {
+            addCertificate(completionPanel, false);
+        }
+    }
+
+    function finishOrResume() {
+        const unfinished = firstUnfinished();
+        if (unfinished !== -1) {
+            go(unfinished);
+        } else if (!completed) {
+            completed = true;
+            questionUpdates.forEach((update, index) => update(answers[index], true));
+            showCompletion();
+            scheduleSave();
+            save();
+        }
+    }
+
+    byId('course-title').textContent = data.title;
+    document.title = data.title;
+    if (data.show_navigation === false || !menu.length) {
+        main.classList.add('without-contents');
+        contents.hidden = true;
+        contentsToggle.hidden = true;
+    }
+    byId('progress').max = frames.length;
+    menu.forEach((entry) => {
+        const item = element('li');
+        entry.item = item;
+        item.className = entry.level;
+        entry.button = element('button');
+        if (entry.level === 'unit') {
+            const label = element('span', 'Unit ' + (entry.unit + 1));
+            label.className = 'unit-number';
+            entry.button.append(label);
+        }
+        entry.button.append(element('span', entry.title));
+        entry.button.type = 'button';
+        entry.button.addEventListener('click', () => go(entry.index));
+        item.append(entry.button);
+        byId('contents-list').append(item);
+    });
+
+    contentsToggle.addEventListener('click', () => showContents(!contentsOpen));
+    window.matchMedia('(max-width: 760px)').addEventListener('change', () => showContents(false, false));
+    previous.addEventListener('click', () => go(position - 1));
+    next.addEventListener('click', () => go(position + 1));
+
+    const observer = new IntersectionObserver(entries => {
+        let changed = false;
+        for (const entry of entries) {
+            const index = Number(entry.target.dataset.section);
+            if (entry.isIntersecting && !visited[index]) {
+                visited[index] = changed = true;
+            }
+        }
+        if (changed) {
+            refreshProgress();
+            scheduleSave();
+        }
+    }, {root: viewport, rootMargin: '-12px 0px', threshold: 0});
+
+    let scrollFrame = null;
+    viewport.addEventListener('scroll', () => {
+        if (scrollFrame !== null) { return; }
+        scrollFrame = requestAnimationFrame(() => {
+            scrollFrame = null;
+            const jumped = jumpScrollTop === viewport.scrollTop;
+            jumpScrollTop = null;
+            if (jumped) { return; }
+            const readingLine = viewport.scrollTop + Math.min(120, viewport.clientHeight / 4);
+            let first = 0;
+            let last = finalIndex;
+            while (first < last) {
+                const middle = Math.ceil((first + last) / 2);
+                if (sections[middle].offsetTop <= readingLine) {
+                    first = middle;
+                } else {
+                    last = middle - 1;
+                }
+            }
+            if (first !== position) {
+                updatePosition(first);
+                scheduleSave();
+            }
+        });
+    }, {passive: true});
+
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && contentsOpen) { showContents(false); }
+    });
+
+    const fullscreen = byId('fullscreen');
+    if (document.fullscreenEnabled && document.documentElement.requestFullscreen) {
+        fullscreen.hidden = false;
+        fullscreen.addEventListener('click', async() => {
+            try {
+                if (document.fullscreenElement) {
+                    await document.exitFullscreen();
+                } else {
+                    await document.documentElement.requestFullscreen();
+                }
+            } catch (error) {
+                status.textContent = 'Full screen is unavailable in this window.';
+            }
+        });
+        document.addEventListener('fullscreenchange', () => {
+            fullscreen.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
+        });
+    }
+
+    window.addEventListener('pagehide', (event) => {
+        if (active) {
+            save();
+            if (!event.persisted) {
+                api.LMSFinish('');
+            }
+        }
+    });
+    const previewScreen = !active && Number.isInteger(data.preview_screen) ? data.preview_screen : position;
+    go(previewScreen, false);
+    showCompletion();
+    sections.forEach((section, index) => {
+        section.dataset.section = index;
+        observer.observe(section);
+    });
+})();

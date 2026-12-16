@@ -82,6 +82,16 @@ abstract class base {
     abstract public function generate_json(string $system, array $messages, string $schemaname, array $schema): array;
 
     /**
+     * Generate a raster image when the provider supports image generation.
+     *
+     * @param string $description Image brief.
+     * @return string Base64-encoded image bytes.
+     */
+    public function generate_image(string $description): string {
+        throw new \moodle_exception('studio_ai_image_provider', 'local_coursetitan');
+    }
+
+    /**
      * Whether a key and model are present.
      *
      * @return bool

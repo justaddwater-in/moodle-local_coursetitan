@@ -37,6 +37,25 @@ class openai extends base {
     }
 
     /**
+     * Request a generated image from the same provider selected for the draft.
+     *
+     * @param string $description Image brief.
+     * @return string Base64-encoded raster.
+     */
+    public function generate_image(string $description): string {
+        $result = $this->post_json('https://api.openai.com/v1/images/generations',
+            ['Authorization: Bearer ' . $this->apikey], [
+                'model' => 'gpt-image-1-mini',
+                'prompt' => $description,
+                'size' => '1536x1024',
+                'quality' => 'medium',
+                'output_format' => 'jpeg',
+                'output_compression' => 80,
+            ]);
+        return $result['data'][0]['b64_json'] ?? '';
+    }
+
+    /**
      * Build the request body (public for unit tests).
      *
      * @param string $system

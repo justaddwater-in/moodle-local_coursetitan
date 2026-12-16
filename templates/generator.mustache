@@ -6,7 +6,7 @@
     the Free Software Foundation, either version 3 of the License, or
     (at your option) any later version.
 
-    Moodle is distributed in the hope that it will be useful,
+    This file is distributed in the hope that it will be useful,
     but WITHOUT ANY WARRANTY; without even the implied warranty of
     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
     GNU General Public License for more details.
@@ -14,76 +14,308 @@
     You should have received a copy of the GNU General Public License
     along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 }}
-{{!
-    @template local_coursetitan/generator
-
-    CourseTitan generator page: source form, live progress, result.
-
-    Data attributes required for JS:
-    * data-region="coursetitan" and the data-region / data-step hooks below.
-
-    Context variables required for this template:
-    * configured - bool
-    * issiteadmin - bool
-    * settingsurl - string
-    * categories - array of {id, name, selected}
-    * accept - string, file input accept list
-    * extensions - string, human-readable list
-    * model - string
-    * visible - bool, whether new courses are visible
-
-    Example context (json):
-    {
-        "configured": true, "issiteadmin": true, "settingsurl": "#",
-        "categories": [{"id": 1, "name": "Miscellaneous", "selected": true}],
-        "accept": ".txt,.pdf", "extensions": "txt, pdf", "model": "claude-sonnet-5-5", "visible": false
-    }
-}}
 <div data-region="coursetitan" class="coursetitan-generator">
-    {{^configured}}
-        <div class="alert alert-warning" role="alert">
+{{^configured}}        <div class="alert alert-warning" role="alert">
             {{#str}} notconfigured, local_coursetitan {{/str}}
             {{#issiteadmin}} <a href="{{settingsurl}}">{{#str}} settings, local_coursetitan {{/str}}</a>{{/issiteadmin}}
         </div>
-    {{/configured}}
+{{/configured}}
+{{^scormavailable}}
+    <div class="alert alert-warning" role="alert">{{#str}} generation_scorm_unavailable, local_coursetitan {{/str}}</div>
+{{/scormavailable}}
+    <section class="ct-studio d-none" data-region="review" aria-labelledby="coursetitan-review-heading">
+        <header class="ct-header">
+            <div class="ct-document">
+                <span class="ct-eyebrow">{{#str}} studio_studio, local_coursetitan {{/str}}</span>
+                <h3 id="coursetitan-review-heading" data-studio="title" tabindex="-1"></h3>
+                <span class="ct-save-status" role="status" data-studio="save-status"></span>
+            </div>
+            <div class="ct-header-actions">
+                <button type="button" class="btn btn-sm btn-outline-secondary" hidden data-studio="save">{{#str}} studio_save, local_coursetitan {{/str}}</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-studio="mode" aria-pressed="false">{{#str}} studio_preview, local_coursetitan {{/str}}</button>
+                <details class="ct-menu ct-export-menu">
+                    <summary class="btn btn-sm btn-outline-secondary">{{#str}} studio_export, local_coursetitan {{/str}}</summary>
+                    <div class="ct-menu-panel">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-studio="download">
+                            {{#str}} studio_export_zip, local_coursetitan {{/str}}
+                        </button>
+                    </div>
+                </details>
+                <button type="button" class="btn btn-sm btn-primary" data-studio="create">{{#str}} scormreview_create, local_coursetitan {{/str}}</button>
+            </div>
+        </header>
+        <div class="alert alert-danger mb-0 rounded-0 d-none" role="alert" data-studio="error"></div>
+        <fieldset data-studio="controls" class="ct-layout">
+            <div class="ct-toolbar">
+                <div class="ct-tools">
+                    <span class="ct-screen-position" data-studio="position"></span>
+                    <div class="ct-tool-group">
+                        <button type="button" class="ct-command" data-studio="undo">{{#str}} studio_undo, local_coursetitan {{/str}}</button>
+                        <button type="button" class="ct-command" data-studio="redo">{{#str}} studio_redo, local_coursetitan {{/str}}</button>
+                    </div>
+                    <div class="ct-tool-group">
+                        <div class="ct-device" role="group" aria-label="{{#str}} studio_device, local_coursetitan {{/str}}">
+                            <button type="button" class="ct-icon" data-device="Desktop" aria-pressed="true" title="{{#str}} studio_desktop, local_coursetitan {{/str}}" aria-label="{{#str}} studio_desktop, local_coursetitan {{/str}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3.5" width="19" height="13" rx="2"/><path d="M8 21h8m-4-4.5V21"/></svg></button>
+                            <button type="button" class="ct-icon" data-device="Tablet" aria-pressed="false" title="{{#str}} studio_tablet, local_coursetitan {{/str}}" aria-label="{{#str}} studio_tablet, local_coursetitan {{/str}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M11 18h2"/></svg></button>
+                            <button type="button" class="ct-icon" data-device="Mobile" aria-pressed="false" title="{{#str}} studio_mobile, local_coursetitan {{/str}}" aria-label="{{#str}} studio_mobile, local_coursetitan {{/str}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18h2"/></svg></button>
+                        </div>
+                        <button type="button" class="ct-icon" data-studio="focus" aria-pressed="false"
+                            title="{{#str}} studio_focus, local_coursetitan {{/str}}" aria-label="{{#str}} studio_focus, local_coursetitan {{/str}}">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path class="ct-expand-icon" d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>
+                                <path class="ct-collapse-icon" d="M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4"/>
+                            </svg>
+                        </button>
+                    </div>
+                    <div class="ct-tool-group">
+                        <button type="button" class="ct-command" data-studio="commands">{{#str}} studio_search, local_coursetitan {{/str}}</button>
+                        <button type="button" class="ct-command" data-studio="checklist">{{#str}} studio_ready, local_coursetitan {{/str}}</button>
+                        <button type="button" class="ct-command" data-studio="restart" hidden>{{#str}} studio_restart, local_coursetitan {{/str}}</button>
+                    </div>
+                </div>
+                <div class="ct-tool-group ct-toolbar-settings">
+                    <div class="form-check form-switch ct-editor-options">
+                        <input type="checkbox" class="form-check-input" role="switch" id="ct-studio-advanced"
+                            data-studio="advanced" aria-controls="ct-basic-blocks">
+                        <label class="form-check-label" for="ct-studio-advanced">{{#str}} advancedoptions, local_coursetitan {{/str}}</label>
+                    </div>
+                    <label class="ct-navigation-control">
+                        <input type="checkbox" data-studio="navigation">
+                        <span>{{#str}} studio_navigation, local_coursetitan {{/str}}</span>
+                    </label>
+                </div>
+            </div>
+            <aside class="ct-outline">
+                <h4>{{#str}} studio_slides, local_coursetitan {{/str}}</h4>
+                <div class="ct-slide-actions">
+                    <div class="ct-slide-primary">
+                        <button type="button" class="btn btn-sm btn-outline-secondary ct-slide-tool" data-studio="new_slide" title="{{#str}} studio_new_slide, local_coursetitan {{/str}}" aria-label="{{#str}} studio_new_slide, local_coursetitan {{/str}}"><span aria-hidden="true">＋</span>{{#str}} studio_add_label, local_coursetitan {{/str}}</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary ct-slide-tool" data-studio="ai_pages" title="{{#str}} studio_ai_pages, local_coursetitan {{/str}}" aria-label="{{#str}} studio_ai_pages, local_coursetitan {{/str}}"><span aria-hidden="true">✦</span>{{#str}} studio_ai_label, local_coursetitan {{/str}}</button>
+                    </div>
+                    <p class="small text-muted mb-0 mt-2" data-studio="slide-limit" hidden>
+                        {{#str}} studio_slide_limit, local_coursetitan {{/str}}
+                    </p>
+                </div>
+                <nav data-studio="slides" aria-label="{{#str}} studio_slides, local_coursetitan {{/str}}"></nav>
+            </aside>
+            <div class="ct-workspace">
+                <div class="ct-stage">
+                    <div class="ct-canvas" data-studio="canvas"></div>
+                    <iframe hidden class="ct-learner" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" title="{{#str}} scormreview_preview, local_coursetitan {{/str}}" data-studio="preview"></iframe>
+                </div>
+            </div>
+            <aside class="ct-inspector" data-studio="inspector">
+                <section class="ct-ai-proposal" data-studio="proposal" aria-labelledby="ct-proposal-title" hidden>
+                    <h4 id="ct-proposal-title" data-studio="proposal-title" tabindex="-1"></h4>
+                    <p data-studio="proposal-location" class="small mb-2" hidden></p>
+                    <ol data-studio="proposal-slides" class="ct-proposal-slides" hidden></ol>
+                    <div class="ct-proposal-actions">
+                        <button type="button" class="btn btn-sm btn-primary" data-studio="keep"></button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-studio="dismiss"></button>
+                    </div>
+                </section>
+                <section class="ct-block-palette" id="ct-basic-blocks" data-studio="block-palette" aria-labelledby="ct-block-palette-title" hidden>
+                    <h4 id="ct-block-palette-title">{{#str}} studio_basic_blocks, local_coursetitan {{/str}}</h4>
+                    <p class="small text-muted mb-2" data-studio="block-hint">{{#str}} studio_basic_blocks_help, local_coursetitan {{/str}}</p>
+                    <p class="small text-muted mb-0" data-studio="blocks-unavailable" hidden>{{#str}} studio_basic_blocks_unavailable, local_coursetitan {{/str}}</p>
+                    <p class="small text-muted mb-0" data-studio="blocks-full" hidden>{{#str}} studio_ai_image_limit, local_coursetitan {{/str}}</p>
+                    <div class="ct-basic-blocks" data-studio="block-buttons">
+                        <button type="button" class="ct-block-tile" data-new-block="heading" draggable="true"><span aria-hidden="true">H</span>{{#str}} studio_block_heading, local_coursetitan {{/str}}</button>
+                        <button type="button" class="ct-block-tile" data-new-block="text" draggable="true"><span aria-hidden="true">¶</span>{{#str}} studio_block_text, local_coursetitan {{/str}}</button>
+                        <button type="button" class="ct-block-tile" data-new-block="callout" draggable="true"><span aria-hidden="true">!</span>{{#str}} studio_block_callout, local_coursetitan {{/str}}</button>
+                        <button type="button" class="ct-block-tile" data-new-block="quote" draggable="true"><span aria-hidden="true">“</span>{{#str}} studio_block_quote, local_coursetitan {{/str}}</button>
+                        <button type="button" class="ct-block-tile" data-new-block="divider" draggable="true"><span aria-hidden="true">—</span>{{#str}} studio_block_divider, local_coursetitan {{/str}}</button>
+                        <button type="button" class="ct-block-tile" data-new-block="image" draggable="true"><span aria-hidden="true">▧</span>{{#str}} studio_block_image, local_coursetitan {{/str}}</button>
+                        <button type="button" class="ct-block-tile" data-new-block="imagetext" draggable="true"><span aria-hidden="true">◧</span>{{#str}} studio_block_imagetext, local_coursetitan {{/str}}</button>
+                        <button type="button" class="ct-block-tile" data-new-block="columns" draggable="true"><span aria-hidden="true">▥</span>{{#str}} studio_block_columns, local_coursetitan {{/str}}</button>
+                        <button type="button" class="ct-block-tile" data-new-block="accordion" draggable="true"><span aria-hidden="true">▾</span>{{#str}} studio_block_accordion, local_coursetitan {{/str}}</button>
+                        <button type="button" class="ct-block-tile" data-new-block="worked" draggable="true"><span aria-hidden="true">✓</span>{{#str}} studio_block_worked, local_coursetitan {{/str}}</button>
+                        <button type="button" class="ct-block-tile" data-new-block="practice" draggable="true"><span aria-hidden="true">?</span>{{#str}} studio_block_practice, local_coursetitan {{/str}}</button>
+                    </div>
+                </section>
+                <section class="ct-ai" data-studio="ai-editor" aria-labelledby="ct-ai-title">
+                    <h4 id="ct-ai-title">{{#str}} studio_ask_ai, local_coursetitan {{/str}}</h4>
+                    <p class="ct-ai-scope" data-studio="ai-scope" id="ct-ai-scope" aria-live="polite"></p>
+                    <label class="visually-hidden" for="ct-prompt">{{#str}} scormreview_rewrite_prompt, local_coursetitan {{/str}}</label>
+                    <textarea id="ct-prompt" class="form-control form-control-sm" data-studio="prompt" rows="7"
+                        maxlength="1600" aria-describedby="ct-ai-scope"
+                        placeholder="{{#str}} studio_ai_placeholder, local_coursetitan {{/str}}"></textarea>
+                    <div class="ct-ai-actions">
+                        <button type="button" class="btn btn-sm btn-primary" data-studio="rewrite" disabled>
+                            {{#str}} studio_ai_generate, local_coursetitan {{/str}}
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-studio="ai-cancel" hidden>
+                            {{#str}} studio_cancel, local_coursetitan {{/str}}
+                        </button>
+                    </div>
+                    <p class="ct-ai-status" data-studio="ai-status" role="status"></p>
+                </section>
+                <div class="ct-canvas-tools" data-studio="canvas-tools" hidden>
+                    <div class="ct-properties-title">
+                        <h4 data-studio="selection"></h4>
+                    </div>
+                    <section class="ct-property-fields" data-studio="video-editor" hidden>
+                        <label>{{#str}} studio_video_upload, local_coursetitan {{/str}}
+                            <input type="file" class="form-control form-control-sm" data-studio="video-file" accept=".mp4,.webm,video/mp4,video/webm">
+                        </label>
+                        <p class="small mb-2">{{#str}} studio_video_limit, local_coursetitan {{/str}}</p>
+                        <p class="small mb-2" data-studio="video-filename" hidden></p>
+                        <label>{{#str}} studio_video_url, local_coursetitan {{/str}}
+                            <input type="url" class="form-control" maxlength="2048" data-studio="video-url" required>
+                        </label>
+                        <p class="small">{{#str}} studio_video_help, local_coursetitan {{/str}}</p>
+                        <button type="button" class="ct-command" data-studio="video-apply">{{#str}} studio_video_apply, local_coursetitan {{/str}}</button>
+                        <p class="small mt-2 mb-0" role="status" data-studio="video-status"></p>
+                    </section>
+                    <section class="ct-property-fields" data-studio="check-editor" hidden>
+                        <details class="ct-quiz-settings" data-studio="quiz" hidden>
+                            <summary>{{#str}} studio_quiz_settings, local_coursetitan {{/str}}</summary>
+                            <label>{{#str}} studio_quiz_kind, local_coursetitan {{/str}}
+                                <select class="form-select form-select-sm" data-studio="quiz-kind"><option value="choice">{{#str}} studio_choice, local_coursetitan {{/str}}</option><option value="binary">{{#str}} studio_binary, local_coursetitan {{/str}}</option><option value="multi">{{#str}} studio_multi, local_coursetitan {{/str}}</option><option value="fill">{{#str}} studio_fill, local_coursetitan {{/str}}</option><option value="order">{{#str}} studio_order, local_coursetitan {{/str}}</option><option value="match">{{#str}} studio_match, local_coursetitan {{/str}}</option></select>
+                            </label>
+                            <div class="ct-quiz-scoring">
+                                <label>{{#str}} studio_points, local_coursetitan {{/str}}
+                                    <input type="number" min="1" max="10" class="form-control form-control-sm" data-studio="quiz-points">
+                                </label>
+                                <label><input type="checkbox" data-studio="quiz-retry"> {{#str}} studio_retry, local_coursetitan {{/str}}</label>
+                            </div>
+                        </details>
+                    </section>
+                    <details class="ct-tool" data-studio="table-editor" hidden>
+                        <summary>{{#str}} studio_table_edit, local_coursetitan {{/str}}</summary>
+                        <div class="ct-property-fields">
+                            <label for="ct-table-text">{{#str}} studio_table_rows, local_coursetitan {{/str}}</label>
+                            <p id="ct-table-help" class="small">{{#str}} studio_table_help, local_coursetitan {{/str}}</p>
+                            <textarea id="ct-table-text" class="form-control mb-2" data-studio="table-text"
+                                rows="5" maxlength="4000" required aria-describedby="ct-table-help"></textarea>
+                            <button type="button" class="ct-command" data-studio="table-apply">{{#str}} studio_table_apply, local_coursetitan {{/str}}</button>
+                        </div>
+                    </details>
 
-    <div class="row g-4">
-        <div class="col-xl-8 col-lg-7 mb-3">
+                </div>
+            </aside>
+        </fieldset>
+        <input type="file" accept="image/jpeg,image/png,image/webp" data-studio="block-image-file" hidden>
+        <template data-studio="canvas-image-template">
+            <div class="ct-image-controls">
+                <div class="ct-image-fields" hidden>
+                    <label>
+                        <span>{{#str}} studio_image_alt, local_coursetitan {{/str}}</span>
+                        <input type="text" maxlength="300">
+                    </label>
+                    <button type="button" data-ct-choose-image>{{#str}} studio_block_image_replace, local_coursetitan {{/str}}</button>
+                </div>
+                <p class="ct-image-error" role="status" hidden></p>
+            </div>
+        </template>
+        <template data-studio="check-option-template">
+                            <fieldset class="ct-check-option">
+                                <legend class="visually-hidden"></legend>
+                                <div class="ct-check-row">
+                                    <label class="ct-check-correct" title="{{#str}} studio_answer, local_coursetitan {{/str}}">
+                                        <input type="radio" name="ct-practice-answer" data-option="is_correct">
+                                    </label>
+                                    <input class="form-control form-control-sm" maxlength="500" data-option="text">
+                                    <button type="button" class="ct-command" data-option="move" hidden
+                                        title="{{#str}} studio_move_option, local_coursetitan {{/str}}">↑</button>
+                                    <button type="button" class="ct-command" data-option="remove"
+                                        title="{{#str}} studio_remove_option, local_coursetitan {{/str}}">×</button>
+                                </div>
+                                <label class="ct-check-pair" hidden>{{#str}} studio_partner, local_coursetitan {{/str}}
+                                    <input class="form-control form-control-sm" maxlength="500" data-option="pair">
+                                </label>
+                                <details class="ct-check-feedback">
+                                    <summary>{{#str}} studio_feedback, local_coursetitan {{/str}}</summary>
+                                    <textarea class="form-control form-control-sm" rows="2" maxlength="1000" data-option="feedback"></textarea>
+                                </details>
+                            </fieldset>
+                        </template>
+        <template data-studio="canvas-check-template">
+            <div data-ct-check-controls>
+                <p class="small" data-studio="check-help"></p>
+                        
+                        <div data-studio="check-options"></div>
+                        <button type="button" class="ct-command" data-studio="check-add">{{#str}} studio_add_option, local_coursetitan {{/str}}</button>
+            </div>
+        </template>
+        <template data-studio="add-pages-form">
+            <form class="ct-add-pages">
+                <div>
+                    <label for="ct-add-pages-prompt">{{#str}} studio_describe, local_coursetitan {{/str}}</label>
+                    <textarea id="ct-add-pages-prompt" name="prompt" class="form-control" rows="4" maxlength="1600" required></textarea>
+                </div>
+                <div class="ct-add-pages-options">
+                    <div>
+                        <label for="ct-add-pages-count">{{#str}} studio_count, local_coursetitan {{/str}}</label>
+                        <input id="ct-add-pages-count" name="count" type="number" class="form-control" value="1" min="1" required>
+                    </div>
+                    <div>
+                        <label for="ct-add-pages-placement">{{#str}} studio_ai_insert_where, local_coursetitan {{/str}}</label>
+                        <select id="ct-add-pages-placement" name="placement" class="form-select custom-select"></select>
+                    </div>
+                </div>
+                <p data-studio="add-pages-status" class="small mb-0" role="status" hidden></p>
+                <div class="ct-add-pages-actions">
+                    <button type="button" class="btn btn-outline-secondary" data-studio="add-pages-cancel">
+                        {{#str}} studio_cancel, local_coursetitan {{/str}}
+                    </button>
+                    <button type="submit" class="btn btn-primary">{{#str}} studio_generate, local_coursetitan {{/str}}</button>
+                </div>
+            </form>
+        </template>
+        <dialog class="ct-dialog" data-studio="dialog" aria-labelledby="ct-dialog-heading">
+            <header>
+                <h4 id="ct-dialog-heading" data-studio="dialog-heading"></h4>
+                <button type="button" class="btn btn-sm btn-outline-secondary ct-dialog-close" data-studio="dialog-close"
+                    aria-label="{{#str}} closebuttontitle, moodle {{/str}}" title="{{#str}} closebuttontitle, moodle {{/str}}">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                        <path d="M6 6l12 12M18 6L6 18"/>
+                    </svg>
+                </button>
+            </header>
+            <div data-studio="dialog-body"></div>
+        </dialog>
+        <footer class="ct-footer">
+            <div role="status" data-studio="toast" hidden><span data-studio="toast-message"></span> <button type="button" class="ct-command" data-studio="undo-delete">{{#str}} studio_undo_delete, local_coursetitan {{/str}}</button></div><span class="text-muted small" data-studio="footer"></span>
+            <button type="button" class="btn btn-sm btn-link text-danger" data-studio="discard">{{#str}} scormreview_close, local_coursetitan {{/str}}</button>
+        </footer>
+    </section>
+
+    <div class="ct-generation-grid">
+        <div class="mb-3">
             <form data-region="form" class="card shadow-sm border-0" novalidate>
-                <div class="card-header bg-white border-bottom py-3">
+                <div class="card-header">
                     <h3 class="h5 mb-1">{{#str}} source_material_heading, local_coursetitan {{/str}}</h3>
                     <p class="small text-muted mb-0">{{#str}} source_material_subheading, local_coursetitan {{/str}}</p>
                 </div>
-                <div class="card-body p-3 p-md-4">
+                <div class="card-body p-3">
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
                             <label for="coursetitan-category" class="form-label font-weight-bold">{{#str}} category, local_coursetitan {{/str}}</label>
                             <select id="coursetitan-category" name="category" class="form-select custom-select">
-                                {{#categories}}
+{{#categories}}
                                     <option value="{{id}}" {{#selected}}selected{{/selected}}>{{name}}</option>
-                                {{/categories}}
-                            </select>
+                                {{/categories}}                            </select>
                         </div>
                         <div class="col-md-6">
                             <label for="coursetitan-provider" class="form-label font-weight-bold">{{#str}} generation_provider, local_coursetitan {{/str}}</label>
                             <select id="coursetitan-provider" name="provider" class="form-select custom-select" data-region="providerselect" {{^configured}}disabled{{/configured}}>
-                                {{#providers}}
+{{#providers}}
                                     <option value="{{id}}" data-model="{{model}}" {{#selected}}selected{{/selected}}>{{name}}</option>
-                                {{/providers}}
-                            </select>
+                                {{/providers}}                            </select>
                             <div class="form-text" data-region="providermodel" data-template="{{#str}} selected_model, local_coursetitan, __MODEL__ {{/str}}">{{#str}} selected_model, local_coursetitan, {{model}} {{/str}}</div>
                         </div>
                     </div>
 
                     <div class="mb-3">
-                        <label for="coursetitan-text" class="form-label font-weight-bold">{{#str}} sourcetext, local_coursetitan {{/str}}</label>
-                        <textarea id="coursetitan-text" name="text" rows="10" class="form-control"
-                                  placeholder="{{#str}} sourcetext_placeholder, local_coursetitan {{/str}}"></textarea>
-                        <div class="form-text">{{#str}} sourcetext_hint, local_coursetitan {{/str}}</div>
+                        <label for="coursetitan-brief" class="form-label font-weight-bold">{{#str}} generation_brief, local_coursetitan {{/str}}</label>
+                        <textarea id="coursetitan-brief" name="brief" rows="5" class="form-control"
+                            aria-describedby="coursetitan-brief-help" placeholder="{{#str}} generation_brief_placeholder, local_coursetitan {{/str}}"></textarea>
+                        <div class="form-text" id="coursetitan-brief-help">{{#str}} generation_brief_help, local_coursetitan {{/str}}</div>
                     </div>
 
-                    <div class="mb-4">
-                        <label for="coursetitan-files" class="form-label font-weight-bold">{{#str}} sourcefiles, local_coursetitan {{/str}}</label>
+                    <div class="mb-3">
+                        <label for="coursetitan-files" class="form-label font-weight-bold">{{#str}} generation_resources, local_coursetitan {{/str}}</label>
                         <input id="coursetitan-files" name="sources[]" type="file" class="form-control" multiple accept="{{accept}}">
                         <div class="form-text">{{#str}} sourcefiles_help, local_coursetitan, {{extensions}} {{/str}}</div>
                     </div>
@@ -93,7 +325,7 @@
                             {{^visible}}<span class="fa fa-eye-slash mr-1" aria-hidden="true"></span>{{#str}} createdhidden, local_coursetitan {{/str}}{{/visible}}
                             {{#visible}}{{#str}} createdvisible, local_coursetitan {{/str}}{{/visible}}
                         </div>
-                        <button type="submit" class="btn btn-primary btn-lg px-4" data-action="generate" {{^configured}}disabled{{/configured}}>
+                        <button type="submit" class="btn btn-primary px-4" data-action="generate" {{^cangenerate}}disabled{{/cangenerate}}>
                             <span data-region="generatelabel">{{#str}} generate, local_coursetitan {{/str}}</span>
                         </button>
                     </div>
@@ -102,25 +334,7 @@
             </form>
         </div>
 
-        <div class="col-xl-4 col-lg-5">
-            <div class="card shadow-sm border-0 mb-3" data-region="gettingstarted">
-                <div class="card-body p-3 p-md-4">
-                    <h3 class="h5 mb-3">{{#str}} whatyoullcreate, local_coursetitan {{/str}}</h3>
-                    <div class="d-flex mb-3">
-                        <div class="mr-3 text-primary font-weight-bold">01</div>
-                        <div><div class="font-weight-bold">{{#str}} output_outline, local_coursetitan {{/str}}</div><div class="small text-muted">{{#str}} output_outline_desc, local_coursetitan {{/str}}</div></div>
-                    </div>
-                    <div class="d-flex mb-3">
-                        <div class="mr-3 text-primary font-weight-bold">02</div>
-                        <div><div class="font-weight-bold">{{#str}} output_lessons, local_coursetitan {{/str}}</div><div class="small text-muted">{{#str}} output_lessons_desc, local_coursetitan {{/str}}</div></div>
-                    </div>
-                    <div class="d-flex">
-                        <div class="mr-3 text-primary font-weight-bold">03</div>
-                        <div><div class="font-weight-bold">{{#str}} output_assessments, local_coursetitan {{/str}}</div><div class="small text-muted">{{#str}} output_assessments_desc, local_coursetitan {{/str}}</div></div>
-                    </div>
-                </div>
-            </div>
-
+        <div class="ct-generation-feedback">
             <div class="card shadow-sm border-0 mb-3 d-none" data-region="progress">
                 <div class="card-header bg-white font-weight-bold">{{#str}} progress, local_coursetitan {{/str}}</div>
                 <ol class="list-group list-group-flush">

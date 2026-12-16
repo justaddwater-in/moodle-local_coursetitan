@@ -38,9 +38,17 @@ class validator {
      * @param array $data Decoded outline (modified in place).
      * @param int $maxsections Maximum sections allowed.
      * @param int $maxmodules Maximum modules per section.
+     * @param array $types Allowed activity types.
+     * @param bool $sectionsonly Whether activities will be planned separately.
      * @return string[] Problems found.
      */
-    public static function outline(array &$data, int $maxsections = 8, int $maxmodules = 5): array {
+    public static function outline(
+        array &$data,
+        int $maxsections = 8,
+        int $maxmodules = 5,
+        array $types = schema::MODULE_TYPES,
+        bool $sectionsonly = false
+    ): array {
         $errors = [];
         $data['course']['fullname'] = self::text($data['course']['fullname'] ?? '');
         $data['course']['shortname'] = self::text($data['course']['shortname'] ?? '');
@@ -67,6 +75,9 @@ class validator {
             if ($section['title'] === '') {
                 $errors[] = \get_string('validation_section_title_empty', 'local_coursetitan', $label);
             }
+            if ($sectionsonly) {
+                continue;
+            }
             $modules = $section['modules'] ?? [];
             if (!is_array($modules) || count($modules) === 0) {
                 $errors[] = \get_string('validation_section_modules_empty', 'local_coursetitan', $label);
@@ -84,11 +95,11 @@ class validator {
                 $module['type'] = strtolower(trim((string) ($module['type'] ?? '')));
                 $module['title'] = self::text($module['title'] ?? '');
                 $module['brief'] = trim((string) ($module['brief'] ?? ''));
-                if (!in_array($module['type'], schema::MODULE_TYPES, true)) {
+                if (!in_array($module['type'], $types, true)) {
                     $errors[] = \get_string('validation_module_type_invalid', 'local_coursetitan', (object) [
                         'label' => $mlabel,
                         'type' => $module['type'],
-                        'types' => implode(', ', schema::MODULE_TYPES),
+                        'types' => implode(', ', $types),
                     ]);
                 }
                 if ($module['title'] === '') {
@@ -121,6 +132,8 @@ class validator {
                 return self::page($data);
             case 'quiz':
                 return self::quiz($data, $minquestions);
+            case 'scorm':
+                return scorm\content_validator::validate($data);
             case 'forum':
                 $data['intro_html'] = trim((string) ($data['intro_html'] ?? ''));
                 return $data['intro_html'] === '' ? [\get_string('validation_forum_intro_empty', 'local_coursetitan')] : [];
@@ -175,6 +188,10 @@ class validator {
             if (trim(strip_tags($q['text_html'])) === '') {
                 $errors[] = \get_string('validation_question_text_empty', 'local_coursetitan', $label);
             }
+            $feedbacktext = html_entity_decode(strip_tags($q['general_feedback']), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            if (!preg_match('/\S/u', $feedbacktext)) {
+                $errors[] = \get_string('validation_question_feedback_empty', 'local_coursetitan', $label);
+            }
             if (!in_array($q['type'], schema::QUESTION_TYPES, true)) {
                 $errors[] = \get_string('validation_question_type_invalid', 'local_coursetitan', (object) [
                     'label' => $label,
@@ -197,6 +214,12 @@ class validator {
                 $o['is_correct'] = (bool) ($o['is_correct'] ?? false);
                 if ($o['text'] === '') {
                     $errors[] = \get_string('validation_option_text_empty', 'local_coursetitan', (object) [
+                        'label' => $label,
+                        'index' => $oi,
+                    ]);
+                }
+                if (!preg_match('/\S/u', $o['feedback'])) {
+                    $errors[] = \get_string('validation_option_feedback_empty', 'local_coursetitan', (object) [
                         'label' => $label,
                         'index' => $oi,
                     ]);

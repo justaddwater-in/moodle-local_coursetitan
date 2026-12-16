@@ -29,6 +29,9 @@ namespace local_coursetitan;
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class course_builder {
+    /** @var int Default percentage needed to pass a generated quiz. */
+    public const DEFAULT_QUIZ_PASS_PERCENT = 70;
+
     /**
      * Create the course.
      *
@@ -47,22 +50,36 @@ class course_builder {
             $categoryid = \core_course_category::get_default()->id;
         }
 
-        $sections = $spec['sections'];
-        $course = create_course((object) [
+        $sections = array_values($spec['sections']);
+        $singlepackage = count($sections) === 1 && count($sections[0]['modules']) === 1
+            && ($sections[0]['modules'][0]['type'] ?? '') === 'scorm'
+            && ($sections[0]['modules'][0]['content']['layout'] ?? '') === 'course';
+        $singleformat = $singlepackage &&
+            \core_plugin_manager::instance()->get_plugin_info('format_singleactivity')?->is_enabled();
+        $lastsection = $singleformat ? 0 : count($sections);
+        $coursedata = [
             'fullname' => \core_text::substr($spec['course']['fullname'], 0, 254),
             'shortname' => $this->unique_shortname($spec['course']['shortname'] ?: $spec['course']['fullname']),
             'category' => $categoryid,
             'summary' => $this->clean($spec['course']['summary_html'] ?? ''),
             'summaryformat' => FORMAT_HTML,
-            'format' => 'topics',
-            'numsections' => count($sections),
+            'format' => $singleformat ? 'singleactivity' : 'topics',
+            'numsections' => $lastsection,
             'visible' => $visible ? 1 : 0,
-        ]);
+            'enablecompletion' => !empty($CFG->enablecompletion) && get_config('moodlecourse', 'enablecompletion') ? 1 : 0,
+        ];
+        if ($singlepackage) {
+            $coursedata['newsitems'] = 0;
+        }
+        if ($singleformat) {
+            $coursedata['activitytype'] = 'scorm';
+        }
+        $course = create_course((object) $coursedata);
         try {
-            course_create_sections_if_missing($course, range(0, count($sections)));
+            course_create_sections_if_missing($course, range(0, $lastsection));
 
-            foreach (array_values($sections) as $i => $section) {
-                $sectionnum = $i + 1;
+            foreach ($sections as $i => $section) {
+                $sectionnum = $singleformat ? 0 : $i + 1;
                 $record = $DB->get_record(
                     'course_sections',
                     ['course' => $course->id, 'section' => $sectionnum],
@@ -79,8 +96,16 @@ class course_builder {
                 }
             }
         } catch (\Throwable $e) {
-            // Never leave a half-built course behind.
-            delete_course($course, false);
+            // Preserve the build failure even if cleanup also fails.
+            try {
+                rebuild_course_cache($course->id, true);
+                if (!delete_course($course, false)) {
+                    debugging("CourseTitan could not remove incomplete course {$course->id}.", DEBUG_DEVELOPER);
+                }
+            } catch (\Throwable $cleanuperror) {
+                debugging("CourseTitan could not remove incomplete course {$course->id}: "
+                    . $cleanuperror->getMessage(), DEBUG_DEVELOPER);
+            }
             throw $e;
         }
 
@@ -106,6 +131,9 @@ class course_builder {
                 $info->printintro = 0;
                 $info->printlastmodified = 1;
                 $info->printheading = 1;
+                if ($info->completion === COMPLETION_TRACKING_AUTOMATIC) {
+                    $info->completionview = COMPLETION_VIEW_REQUIRED;
+                }
                 create_module($info);
                 break;
 
@@ -116,7 +144,15 @@ class course_builder {
                 $info->scale = 0;
                 $info->grade_forum = 0;
                 $info->forcesubscribe = 0;
+                if ($info->completion === COMPLETION_TRACKING_AUTOMATIC) {
+                    $info->completionposts = 1;
+                }
                 create_module($info);
+                break;
+
+            case 'scorm':
+                $info = $this->moduleinfo($course, $sectionnum, 'scorm', $module['title'], s($c['intro']));
+                scorm\activity_builder::create($info, $c);
                 break;
 
             case 'quiz':
@@ -141,6 +177,13 @@ class course_builder {
         $info = $this->moduleinfo($course, $sectionnum, 'quiz', $title, s($c['intro']));
         foreach (self::quiz_defaults() as $k => $v) {
             $info->$k = $v;
+        }
+        $passpercent = get_config('local_coursetitan', 'quizpasspercent');
+        $passpercent = $passpercent === false ? self::DEFAULT_QUIZ_PASS_PERCENT : max(0, min(100, (int) $passpercent));
+        $info->gradepass = $info->grade * $passpercent / 100;
+        if ($info->completion === COMPLETION_TRACKING_AUTOMATIC) {
+            $info->completiongradeitemnumber = 0;
+            $info->completionpassgrade = (int) ($passpercent > 0);
         }
         $info = create_module($info);
 
@@ -276,7 +319,8 @@ class course_builder {
             'cmidnumber' => '',
             'groupmode' => 0,
             'groupingid' => 0,
-            'completion' => 0,
+            'completion' => !empty($course->enablecompletion) && $modname !== 'scorm'
+                ? COMPLETION_TRACKING_AUTOMATIC : COMPLETION_TRACKING_NONE,
         ];
     }
 

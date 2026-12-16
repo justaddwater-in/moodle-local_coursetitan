@@ -1,0 +1,68 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #f1f5f9; color: #172033; font: 1rem/1.65 system-ui, sans-serif; }
+main { max-width: 52rem; margin: 1rem auto; padding: clamp(1rem, 4vw, 2.5rem); background: white; border-radius: 1rem; }
+h1, h2 { line-height: 1.25; overflow-wrap: anywhere; }
+p { white-space: pre-wrap; overflow-wrap: anywhere; }
+progress { width: 100%; accent-color: #155e75; }
+#slide { min-height: 12rem; padding: 1rem; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: .75rem; }
+nav { display: flex; justify-content: space-between; gap: 1rem; margin-top: 1rem; }
+button { font: inherit; border: 1px solid #155e75; background: #155e75; color: white; padding: .6rem 1rem; border-radius: .5rem; cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
+button:focus-visible { outline: 3px solid #d97706; outline-offset: 3px; }
+.option { display: block; width: 100%; text-align: left; margin: .5rem 0; background: white; color: #172033; }
+.option[aria-pressed="true"] { background: #dbeafe; border: 2px solid #155e75; }
+[hidden] { display: none !important; }
+.teaching-image.image-center { margin-inline: auto; }
+.teaching-image.image-full { width: 100%; }
+.teaching-image { display: block; max-width: 100%; height: auto; margin-block: 1rem .25rem; border-radius: .5rem; }
+.article-layout { background: #f4f6f5; color: #182b29; }
+.article-layout main { max-width: 56rem; padding: 0 clamp(1rem, 5vw, 3rem) 2rem; }
+.article-layout header {
+    margin: 0 calc(-1 * clamp(1rem, 5vw, 3rem)) 1.5rem;
+    padding: clamp(1.5rem, 6vw, 3.5rem) clamp(1rem, 5vw, 3rem);
+    background: #173f3b;
+    color: #fff;
+    border-radius: .75rem .75rem 0 0;
+}
+.article-layout h1 { font-size: clamp(1.75rem, 5vw, 2.8rem); margin: 0; }
+.article-layout header p { color: #e1efea; margin-bottom: 0; max-width: 68ch; }
+.article-layout nav { display: block; padding: .65rem 1rem; background: #ebf3ef; border-radius: .5rem; }
+.article-layout nav ol { margin-block: .25rem; padding-inline-start: 1.65rem; }
+.article-layout a { color: #15534c; text-underline-offset: .15em; }
+.article-layout .lesson-block { border-block-end: 1px solid #ccd9d4; padding-block: 1.25rem; }
+.article-layout .lesson-block p { max-width: 76ch; }
+.article-layout pre {
+    overflow-x: auto;
+    padding: .85rem 1rem;
+    border-radius: .5rem;
+    background: #edf3f1;
+    color: #182b29;
+    font-size: .9rem;
+}
+.article-layout details { margin-block: 1rem; padding: .65rem 1rem; background: #ebf3ef; border-radius: .5rem; }
+.article-layout summary { cursor: pointer; font-weight: 700; }
+.article-layout fieldset { min-width: 0; margin: 1.2rem 0; padding: .75rem; border: 1px solid #8ba9a0; border-radius: .5rem; }
+.article-layout legend { max-width: 100%; padding: 0 .35rem; font-weight: 650; overflow-wrap: anywhere; }
+.article-layout fieldset p { margin: .5rem 0 0; }
+
+/* Visual studio content blocks also appear in the published player. */
+.ct-lesson-block { margin-block: .85rem; overflow-wrap: anywhere; }
+.ct-block-text, .ct-block-callout, .ct-block-quote { padding: .8rem 1rem; border-radius: .5rem; }
+.ct-block-text { background: #fff; }
+.ct-block-callout { background: #f0edff; border-inline-start: 4px solid #6045ca; color: #25214c; }
+.ct-block-quote { background: #fff; border-inline-start: 3px solid #8b98ac; color: #33435b; font-style: italic; }
+.ct-block-heading { font-size: 1.35rem; color: #181e36; }
+.ct-block-divider { border: 0; border-top: 1px solid #b4bfd2; }
+.ct-lesson-block p:first-child { margin-top: 0; }
+.ct-lesson-block p:last-child { margin-bottom: 0; }
+
+.ct-block-image { margin-inline: 0; }
+.ct-block-image img, .ct-block-imagetext img { display: block; margin-block: 0; max-width: 100%; height: auto; border-radius: .45rem; }
+.ct-block-columns, .ct-block-imagetext { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+.ct-block-columns .ct-block-reading, .ct-block-imagetext .ct-block-reading { background: #fff; padding: .8rem; border-radius: .5rem; }
+.ct-block-accordion, .ct-block-worked, .ct-block-practice { padding: .65rem .9rem; border-radius: .5rem; background: #eef2fa; }
+.ct-block-worked { background: #eee9ff; border-inline-start: 4px solid #6249bc; }
+.ct-block-practice { background: #e3f4f0; border-inline-start: 4px solid #297b6c; }
+.ct-lesson-block summary, .ct-block-summary { font-weight: 700; margin-bottom: .35rem; }
+.ct-lesson-block details .ct-block-reading, details.ct-lesson-block .ct-block-reading { padding: .5rem 0; }
+@media (max-width: 520px) { .ct-block-columns, .ct-block-imagetext { grid-template-columns: minmax(0, 1fr); } }

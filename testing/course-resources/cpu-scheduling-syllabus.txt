@@ -1,0 +1,31 @@
+CPU SCHEDULING AND PERFORMANCE ANALYSIS
+
+Audience: Second-year B.Tech Computer Science students with basic programming, queues, and familiarity with processes and threads. The five units use a single-core simulator. Allow about two hours per unit, with additional time for the capstone. Use the companion workbook for the workload, event rules, expected values, and grading examples.
+
+Case study: The Campus Compute Lab runs short interactive jobs alongside longer batch jobs. Students trace four scheduling policies, explain how changing the workload alters the comparison, and defend a policy recommendation with measured results.
+
+Course outcomes
+- Track process state and reconstruct a timeline from arrival, dispatch, preemption, and completion events.
+- Trace FCFS, non-preemptive SJF, SRTF, and Round Robin under explicit scheduling and tie-breaking rules.
+- Measure turnaround, waiting, and response time for each process and compare both a mean and a worst-case value.
+- Distinguish fixed-trace overhead accounting from a simulation in which overhead can alter scheduling decisions.
+- Implement or specify a reproducible scheduler simulator and test boundary cases.
+
+Unit 1: Processes, Ready Queues, and Scheduling Metrics
+Teach the ready and running states, event ordering, and half-open time intervals. Walk through the first two units of time in the shared workload. Learners annotate the process states and calculate response, turnaround, and waiting time from a completed schedule.
+
+Unit 2: First-Come, First-Served and Shortest Job First
+Compare FIFO and shortest-ready-job selection without preemption. Explain the convoy effect using the short process that arrives while A is running. Learners trace both policies, then move C's arrival to time 0 and explain which decisions change.
+
+Unit 3: Preemption and Round Robin
+Compare preemption based on remaining work with preemption based on an expired time slice. Trace the SRTF and Round Robin examples in the workbook. Learners keep a ready-queue ledger and identify the effect of simultaneous arrival and quantum expiration.
+
+Unit 4: Fairness, Overhead, and Workload Trade-offs
+Compare mean and worst-case response. Discuss starvation, an example of aging in priority scheduling, and the cost of frequent switches. Learners count switches and explain why a fixed overhead calculation does not replace a simulation with overhead.
+
+Unit 5: Scheduler Simulator and Capstone
+Specify the event loop and data it must record. Learners implement or describe a simulator and test cases involving simultaneous arrivals, a period of idle time, and completion exactly at a quantum boundary. The capstone uses the Campus Compute Lab scenario.
+
+Capstone deliverables: Python or pseudocode, scheduling timelines for all four policies, per-process metrics, at least three edge-case tests, and a one-page policy recommendation. Cite one mean and one worst-case measure. State the assumptions, tie-break rules, and limits of the recommendation.
+
+Capstone grading, 100 points: Correct scheduling traces 30, metric calculations 25, edge-case tests 20, explanation of trade-offs 15, reproducibility 10.

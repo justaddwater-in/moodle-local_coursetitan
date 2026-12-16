@@ -9,7 +9,7 @@
 
 CourseTitan is a free, open-source **Moodle plugin that creates complete courses with AI**.
 Paste lecture notes or upload a syllabus, Word document, PowerPoint deck or PDF, and CourseTitan
-builds a ready-to-review Moodle course with sections, lesson pages, quizzes and discussion forums.
+builds a ready-to-review Moodle course in a single SCORM activity.
 
 It connects **directly to OpenAI (GPT models), Anthropic Claude or Google Gemini** with your own API key.
 There is no third-party service in between, no subscription and no per-course fee. You pay only
@@ -54,8 +54,16 @@ CourseTitan takes a different approach:
 - **One-click course generation** from text or uploaded files
 - **Lesson pages** with headings, lists, tables and worked examples
 - **Moodle quizzes** with multiple-choice questions (one correct answer, feedback on every
-  option) and true/false questions, added to the question bank and ready to attempt
+  option) and true/false questions, added to the question bank and ready to attempt. Quizzes
+  use the generated lessons in their section and retain the configured number of distinct questions.
 - **Discussion forums** with a clear task for learners
+- **SCORM review before course creation.** Edit teaching text and knowledge checks
+  on the canvas, organise slides, and check the learner experience in **Learner preview**
+  before choosing **Create course**. Full-course SCORM drafts can support a printable
+  completion certificate.
+- **Activity completion** follows the site's course defaults. When enabled, learners complete
+  pages by viewing them, forums by posting, and quizzes by passing or receiving a grade when
+  no passing score is set.
 - **Multiple source formats:** `.txt`, `.md`, `.csv`, `.html`, `.docx` (Word), `.pptx`
   (PowerPoint) and text-based `.pdf`
 - **Writes in your source's language** by default, or follows standing instructions you set
@@ -63,23 +71,51 @@ CourseTitan takes a different approach:
 - **Live progress** while the outline, activities and course are built
 - **Reliable structured output:** every AI response must match a JSON Schema, enforced by the
   provider, then checked for quality before anything is created
-- **Automatic repair:** if the AI returns an invalid quiz or page, it gets one chance to fix it;
-  anything still broken is skipped and reported, never half-created
+- **Automatic repair:** invalid activity output gets a retry. Standard generation reports any
+  activities it skips. In-depth generation requires every planned activity to pass validation.
 - **Prompt caching** keeps costs down when a course has many activities
 - **HTML sanitising** of all AI-written content with Moodle's built-in purifier
 - **Connection tester** for checking API keys and models from the admin panel
-- **Privacy API compliant**, with no personal data stored by the plugin
+- **Moodle Privacy API declarations** for the AI providers that receive source material
+
+## Visual SCORM studio
+
+Generate a course to open Course Studio. Select a slide and click its
+heading or text to edit it. Knowledge-check answer options and feedback are editable on
+the canvas. Hover over a slide thumbnail to reveal its actions. Use **Undo** to restore
+a removed slide. Each SCORM activity needs at least one visible slide.
+
+**Ask AI** edits the active slide. Click an editable text element to target that element,
+or click the canvas background to return to whole-slide editing. Review the result on
+the canvas and select **Keep change** or **Undo**. With OpenAI or Gemini, you can ask
+for an illustration. Accepted images are saved in the draft and included in the SCORM ZIP.
+Use **Add with AI** to insert new
+teaching slides before or after an existing slide.
+
+Studio saves edits in Moodle after a short pause. Use **Save draft** to save immediately, and reload the same tab to reopen it.
+Use **Learner preview** before selecting **Create course** or **Download SCORM**.
+
+Drafts can store optional `hide_intro`, `hide_source` and `hide_completion` flags for
+removed overview, introduction, reference, and completion screens. Existing drafts
+default to showing those screens. Teaching and assessment slides are removed from their
+respective lists. These draft edits require no database migration.
 
 ## How AI course generation works
 
-CourseTitan uses a two-stage pipeline that mirrors how an instructional designer works:
+Choose the Moodle category and AI provider. Enter instructions
+and any pasted notes together in **Course brief and source notes**. Start a separate
+`Source:` heading in the same field to distinguish reference notes from instructions.
+You can upload resources alone or alongside the brief. The default generates a compact SCORM course.
+Under **Advanced options**, choose **Standard** to generate native Moodle pages, quizzes and forums,
+or enable in-depth generation. For a fixed-length SCORM course, include a count such as “10 slides” in the brief.
 
-1. **Design the outline.** One AI request reads your material and plans the course title,
-   sections and the activities in each section.
-2. **Write the activities.** One request per activity writes the lesson page, quiz questions
-   or forum task, using the outline for context.
-3. **Build the Moodle course.** CourseTitan creates the course, names the sections, adds pages,
-   forums and quizzes, and saves quiz questions to the question bank.
+1. **Design the outline.** CourseTitan plans the units and maps each supplied source excerpt to the relevant unit.
+2. **Write the lessons.** Your brief and resources guide the learning approach. **Generate an in-depth course**
+   adds detailed explanations and may spend extra AI requests expanding short screens.
+3. **Review and package.** Course Studio opens the editable draft. **Create course** adds one SCORM
+   activity to Moodle. **Export** downloads the SCORM ZIP. The editor saves drafts automatically.
+   Open **My generated courses** to resume a draft or edit a published course. Single SCORM projects
+   reopen in Studio, and native Moodle courses open in Moodle editing mode.
 
 Every response is constrained by a fixed JSON Schema (see `classes/schema.php`), enforced natively
 by the AI provider: OpenAI Structured Outputs, Claude structured outputs and Gemini structured output. A
@@ -137,8 +173,9 @@ Go to **Site administration → Plugins → Local plugins → CourseTitan → Se
 | Course category | Category 1 | Default category for new courses |
 | Make new courses visible | Off | Keep generated courses hidden until reviewed |
 | Max sections | 6 | Upper limit on course sections |
-| Max activities per section | 4 | Pages, quizzes and forums per section |
+| Max activities per section | 4 | Activities per section |
 | Questions per quiz | 5 | Questions written for each quiz |
+| Quiz passing score | 70% | Score required to pass a native Moodle quiz. Select no passing score for practice quizzes that only require a grade. |
 | Standing instructions | empty | Added to every generation, e.g. language or audience |
 | Max output tokens | 16000 | Per AI response |
 | Request timeout | 300 s | Per AI response |
@@ -159,7 +196,9 @@ category.
 
 ## Privacy and data handling
 
-- CourseTitan stores **no personal data**.
+- In-depth generation temporarily keeps source text and AI responses in Moodle's private
+  temporary directory. Review retains the original text and instructions for targeted AI rewrites until the draft is published or discarded. Moodle's temporary file cleanup
+  removes files left behind by abandoned runs.
 - Source text and extracted file content are sent **only** to the AI provider you select, using
   your own API key. Your provider's data policies apply.
 - External data flows are declared through Moodle's **Privacy API**.
@@ -195,12 +234,14 @@ before making the course visible.
 CourseTitan writes in the language of your source material, unless your standing instructions
 say otherwise. Quality depends on the AI model you choose.
 
-**Does it create SCORM packages or H5P?**
-Not yet. CourseTitan creates native Moodle pages, quizzes and forums.
+**What format does the generator produce?**
+The generator creates one SCORM 1.2 activity per course. The package includes unit navigation,
+worked examples, guided practice, knowledge checks, and resume tracking.
 
 **Is my content used to train AI models?**
-That depends on your AI provider's API terms. CourseTitan itself does not store or share your
-content.
+That depends on your AI provider's API terms. CourseTitan sends source material to the
+selected provider and uses Moodle's private temporary directory for generation checkpoints
+and SCORM drafts. Moodle removes abandoned drafts during temporary file cleanup.
 
 **Which Moodle versions are supported?**
 Moodle 4.2 and later. It has been tested on Moodle 4.5.

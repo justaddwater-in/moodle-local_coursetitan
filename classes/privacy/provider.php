@@ -25,10 +25,9 @@ use core_privacy\local\request\userlist;
 /**
  * Privacy metadata for CourseTitan.
  *
- * CourseTitan stores nothing of its own. Courses it creates are ordinary learning-platform
- * courses handled by core. It does send the teacher's source material to the
- * AI provider chosen by the administrator, which is declared here. The request
- * methods are therefore empty: there is nothing local to export or delete.
+ * Created courses are handled by Moodle core. In-flight generation checkpoints live in
+ * Moodle's private temporary directory and are removed as generation finishes or by
+ * core's temporary-file cleanup. Teacher source material is sent to the selected AI provider.
  *
  * @package   local_coursetitan
  * @copyright 2026 JustAddWater <https://justaddwater.in>
@@ -50,56 +49,96 @@ class provider implements
                 'sourcematerial' => 'privacy:metadata:sourcematerial',
             ], 'privacy:metadata:' . $vendor);
         }
+        $collection->add_database_table('local_coursetitan_library', array_fill_keys(
+            ['userid', 'categoryid', 'job', 'courseid', 'title', 'state', 'timecreated', 'timemodified'], 'privacy:metadata:projects'
+        ), 'privacy:metadata:projects');
+        $collection->add_subsystem_link('core_files', [], 'privacy:metadata:projects');
         return $collection;
     }
 
     /**
-     * No locally stored user data.
+     * Identify authors with stored projects.
      *
      * @param int $userid
      * @return contextlist
      */
     public static function get_contexts_for_userid(int $userid): contextlist {
-        return new contextlist();
+        $list = new contextlist();
+        $list->add_from_sql('SELECT ctx.id FROM {context} ctx JOIN {local_coursetitan_library} p ON p.userid = ctx.instanceid
+            WHERE ctx.contextlevel = :level AND p.userid = :userid', ['level' => CONTEXT_USER, 'userid' => $userid]);
+        return $list;
     }
 
     /**
-     * Nothing to export.
+     * Export course projects and media.
      *
      * @param approved_contextlist $contextlist
      */
     public static function export_user_data(approved_contextlist $contextlist): void {
+        global $DB;
+        foreach ($contextlist->get_contexts() as $context) {
+            if ($context->contextlevel == CONTEXT_USER && $context->instanceid == $contextlist->get_user()->id) {
+                $writer = \core_privacy\local\request\writer::with_context($context);
+                foreach ($DB->get_records('local_coursetitan_library', ['userid' => $context->instanceid]) as $project) {
+                    $path = ['CourseTitan', $project->job];
+                    $writer->export_data($path, $project);
+                    $item = json_decode($project->state, true)['draft']['mediaitem'] ?? 0;
+                    if ($item) {
+                        $writer->export_area_files($path, 'local_coursetitan', 'studioassets', $item);
+                    }
+                }
+            }
+        }
     }
 
     /**
-     * Nothing to delete.
+     * Delete project data within the approved scope.
      *
      * @param \context $context
      */
     public static function delete_data_for_all_users_in_context(\context $context): void {
+        global $DB;
+        if ($context->contextlevel == CONTEXT_USER) {
+            $DB->delete_records('local_coursetitan_library', ['userid' => $context->instanceid]);
+            get_file_storage()->delete_area_files($context->id, 'local_coursetitan', 'studioassets');
+        }
     }
 
     /**
-     * Nothing to delete.
+     * Delete project data within the approved scope.
      *
      * @param approved_contextlist $contextlist
      */
     public static function delete_data_for_user(approved_contextlist $contextlist): void {
+        foreach ($contextlist->get_contexts() as $context) {
+            if ($context->instanceid == $contextlist->get_user()->id) {
+                self::delete_data_for_all_users_in_context($context);
+            }
+        }
     }
 
     /**
-     * No locally stored user data.
+     * Identify authors with stored projects.
      *
      * @param userlist $userlist
      */
     public static function get_users_in_context(userlist $userlist): void {
+        $context = $userlist->get_context();
+        if ($context->contextlevel == CONTEXT_USER) {
+            $userlist->add_from_sql('userid', 'SELECT userid FROM {local_coursetitan_library} WHERE userid = :id',
+                ['id' => $context->instanceid]);
+        }
     }
 
     /**
-     * Nothing to delete.
+     * Delete project data within the approved scope.
      *
      * @param approved_userlist $userlist
      */
     public static function delete_data_for_users(approved_userlist $userlist): void {
+        $context = $userlist->get_context();
+        if (in_array($context->instanceid, $userlist->get_userids())) {
+            self::delete_data_for_all_users_in_context($context);
+        }
     }
 }

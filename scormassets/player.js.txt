@@ -1,0 +1,299 @@
+/* Trusted CourseTitan SCORM 1.2 player; no generated executable code. */
+(function() {
+    'use strict';
+    const data = JSON.parse(document.getElementById('content').textContent);
+    document.documentElement.dataset.theme = data.theme || 'clean';
+    const byId = (id) => document.getElementById(id);
+    const total = data.slides.length + data.questions.length;
+    let position = 0;
+    let answers = data.questions.map(() => null);
+    let completed = false;
+    let api = null;
+    let active = false;
+    function findApi(start) {
+        try {
+            let current = start;
+            for (let i = 0; current && i < 100; i++) {
+                if (current.API) {
+                    return current.API;
+                }
+                if (current.parent === current) {
+                    break;
+                }
+                current = current.parent;
+            }
+        } catch (error) {
+            // A cross-origin frame is not an accessible LMS API.
+        }
+        return null;
+    }
+    function get(key) {
+        return active ? api.LMSGetValue(key) : '';
+    }
+    function set(key, value) {
+        return !active || api.LMSSetValue(key, String(value)) === 'true';
+    }
+    function save() {
+        if (!active) {
+            return;
+        }
+        const state = JSON.stringify({position, answers, completed});
+        const results = [set('cmi.core.lesson_location', position), set('cmi.suspend_data', state),
+            set('cmi.core.exit', completed ? '' : 'suspend')];
+        if (completed) {
+            const correct = coursetitanScore(data.questions, answers);
+            results.push(set('cmi.core.lesson_status', 'completed'));
+            if (data.questions.length) {
+                results.push(set('cmi.core.score.min', 0), set('cmi.core.score.max', 100),
+                    set('cmi.core.score.raw', Math.round(100 * correct / coursetitanPossible(data.questions))));
+            }
+        } else {
+            results.push(set('cmi.core.lesson_status', 'incomplete'));
+        }
+        if (api.LMSCommit('') !== 'true' || results.includes(false)) {
+            byId('status').textContent = 'Your progress could not be saved to the LMS.';
+        }
+    }
+    function element(tag, text) {
+        const node = document.createElement(tag);
+        node.textContent = text;
+        return node;
+    }
+    function appendImage(container, image) {
+        if (image) {
+            const picture = coursetitanImage(image);
+            if (image.placement === 'before') {
+                container.prepend(picture);
+            } else {
+                container.append(picture);
+            }
+        }
+    }
+    function renderArticle() {
+        const article = byId('article');
+        article.hidden = false;
+        byId('slide').hidden = true;
+        byId('slide-navigation').hidden = true;
+        document.body.classList.add('article-layout');
+
+        const outline = element('nav', '');
+        outline.setAttribute('aria-label', 'Lesson contents');
+        outline.hidden = data.show_navigation === false;
+        const links = element('ol', '');
+        outline.append(links);
+        article.append(outline);
+        data.slides.forEach((lesson, index) => {
+            const section = element('section', '');
+            section.className = 'lesson-block';
+            section.id = 'topic-' + (index + 1);
+            const title = element('h2', lesson.title);
+            coursetitanDecorate(title, lesson.format?.title);
+            section.append(title);
+            coursetitanBlocks(section, lesson.blocks, 'before');
+            const reading = element('div', '');
+            lesson.body.split(/\n\s*\n/).filter((paragraph) => paragraph.trim()).forEach((paragraph) => {
+                const callout = paragraph.match(/^\s*(Worked example|Try it)\s*:\s*([\s\S]*)/i);
+                const sample = paragraph.match(/^\s*Code example\s*:\s*([\s\S]+)/i);
+                if (callout && callout[2]) {
+                    const details = element('details', '');
+                    details.append(element('summary', callout[1]), element('p', callout[2]));
+                    reading.append(details);
+                } else if (sample) {
+                    const code = element('pre', '');
+                    code.append(element('code', sample[1]));
+                    reading.append(code);
+                } else {
+                    coursetitanArticleBody(reading, paragraph);
+                }
+            });
+            coursetitanDecorate(reading, lesson.format?.body);
+            section.append(reading);
+            const link = element('a', lesson.title);
+            link.href = '#' + section.id;
+            const item = element('li', '');
+            item.append(link);
+            links.append(item);
+            appendImage(reading, lesson.image);
+            coursetitanBlocks(section, lesson.blocks, 'after');
+            article.append(section);
+        });
+
+        const checks = element('section', '');
+        checks.id = 'knowledge-checks';
+        checks.append(element('h2', 'Knowledge checks'));
+        const checksLink = element('a', 'Knowledge checks');
+        checksLink.href = '#knowledge-checks';
+        const checksItem = element('li', '');
+        checksItem.append(checksLink);
+        links.append(checksItem);
+        article.append(checks);
+        const finish = element('button', 'Complete lesson');
+        finish.type = 'button';
+        const result = element('p', '');
+        result.setAttribute('role', 'status');
+        const items = data.questions.map((question, index) => {
+            const card = element('fieldset', '');
+            card.id = 'check-' + (index + 1);
+            const heading = question.heading?.trim();
+            const legend = element('legend', heading || question.text);
+            card.append(legend);
+            coursetitanBlocks(card, question.blocks, 'before');
+            const prompt = heading ? element('p', question.text) : legend;
+            coursetitanDecorate(prompt, question.format?.text);
+            if (heading) {
+                card.append(prompt);
+            }
+            const update = coursetitanQuestion(card, question, answers[index], completed, answer => {
+                position = data.slides.length + index;
+                answers[index] = answer;
+                updateChecks();
+                save();
+            });
+            coursetitanBlocks(card, question.blocks, 'after');
+            checks.append(card);
+            return update;
+        });
+        function updateChecks() {
+            const answered = answers.filter((answer) => answer !== null).length;
+            byId('progress').max = Math.max(1, answers.length);
+            byId('progress').value = answered;
+            byId('progress').setAttribute('aria-label', 'Knowledge checks answered');
+            byId('position').textContent = completed ? 'Lesson completed' : `${answered} of ${answers.length} checks answered`;
+            finish.disabled = completed || answered !== answers.length;
+            items.forEach((update, index) => update(answers[index], completed));
+            if (completed) {
+                const correct = coursetitanScore(data.questions, answers);
+                result.textContent = `Lesson completed. Score: ${correct} / ${coursetitanPossible(data.questions)}.`;
+            }
+        }
+        finish.addEventListener('click', () => {
+            if (answers.every((answer) => answer !== null)) {
+                completed = true;
+                updateChecks();
+                save();
+            }
+        });
+        checks.append(finish, result);
+        updateChecks();
+    }
+    function render() {
+        const slide = byId('slide');
+        slide.textContent = '';
+        slide.dataset.position = position;
+        delete slide.dataset.kind;
+        byId('position').textContent = completed ? 'Activity completed' : `${position + 1} / ${total}`;
+        byId('progress').max = total;
+        byId('progress').value = completed ? total : position + 1;
+        byId('previous').disabled = position === 0 || completed;
+        byId('next').disabled = completed;
+        byId('next').textContent = position === total - 1 ? 'Finish' : 'Next';
+        if (completed) {
+            const score = coursetitanScore(data.questions, answers);
+            slide.append(element('h2', 'Well done!'), element('p', `Score: ${score} / ${coursetitanPossible(data.questions)}`));
+            return;
+        }
+        if (position < data.slides.length) {
+            const lesson = data.slides[position];
+            const title = element('h2', lesson.title);
+            coursetitanDecorate(title, lesson.format?.title);
+            const reading = element('div', '');
+            coursetitanArticleBody(reading, lesson.body);
+            coursetitanDecorate(reading, lesson.format?.body);
+            slide.append(title);
+            coursetitanBlocks(slide, lesson.blocks, 'before');
+            slide.append(reading);
+            coursetitanBlocks(slide, lesson.blocks, 'after');
+            appendImage(reading, lesson.image);
+            return;
+        }
+        const index = position - data.slides.length;
+        const question = data.questions[index];
+        slide.dataset.kind = 'question';
+        const heading = question.heading?.trim();
+        const title = element('h2', heading || question.text);
+        slide.append(title);
+        coursetitanBlocks(slide, question.blocks, 'before');
+        const prompt = heading ? element('p', question.text) : title;
+        coursetitanDecorate(prompt, question.format?.text);
+        if (heading) {
+            slide.append(prompt);
+        }
+        const update = coursetitanQuestion(slide, question, answers[index], completed, answer => {
+            answers[index] = answer;
+            update(answer, completed);
+            byId('next').disabled = false;
+            save();
+        });
+        coursetitanBlocks(slide, question.blocks, 'after');
+        byId('next').disabled = answers[index] === null;
+    }
+    api = findApi(window) || findApi(window.opener);
+    if (api && api.LMSInitialize('') === 'true') {
+        active = true;
+        try {
+            const state = JSON.parse(get('cmi.suspend_data') || 'null');
+            if (state && Number.isInteger(state.position) && state.position >= 0 && state.position < total &&
+                Array.isArray(state.answers) && state.answers.length === answers.length &&
+                state.answers.every((answer, index) => answer === null || coursetitanQuizValid(data.questions[index], answer))) {
+                position = state.position;
+                answers = state.answers;
+                completed = state.completed === true && answers.every((answer) => answer !== null);
+            }
+        } catch (error) {
+            // An invalid bookmark starts a fresh session.
+        }
+    } else {
+        byId('status').textContent = 'Standalone mode: progress is not recorded by an LMS.';
+    }
+    byId('title').textContent = data.title;
+    const introduction = byId('intro');
+    coursetitanBlocks(introduction, data.blocks, 'before');
+    coursetitanArticleBody(introduction, data.intro);
+    coursetitanBlocks(introduction, data.blocks, 'after');
+    coursetitanDecorate(byId('title'), data.format?.title);
+    coursetitanDecorate(introduction, data.format?.intro);
+    appendImage(introduction, data.image);
+    introduction.hidden = !!data.hide_intro;
+    document.title = data.title;
+    byId('previous').addEventListener('click', () => {
+        if (!completed && position > 0) {
+            position--;
+            render();
+            save();
+        }
+    });
+    byId('next').addEventListener('click', () => {
+        if (completed || byId('next').disabled) {
+            return;
+        }
+        if (position < total - 1) {
+            position++;
+        } else if (answers.every((answer) => answer !== null)) {
+            completed = true;
+        }
+        render();
+        save();
+    });
+    window.addEventListener('pagehide', () => {
+        if (active) {
+            save();
+            api.LMSFinish('');
+            active = false;
+        }
+    });
+    const previewScreen = !active && Number.isInteger(data.preview_screen) ? data.preview_screen : -1;
+    if (data.layout === 'article' || total === 0) {
+        renderArticle();
+        if (previewScreen >= 0 && previewScreen < total) {
+            const target = previewScreen < data.slides.length ? 'topic-' + (previewScreen + 1)
+                : 'check-' + (previewScreen - data.slides.length + 1);
+            requestAnimationFrame(() => window.scrollTo(0, window.scrollY + byId(target).getBoundingClientRect().top));
+        }
+    } else {
+        if (previewScreen >= 0 && previewScreen < total) {
+            position = previewScreen;
+        }
+        render();
+    }
+    save();
+})();

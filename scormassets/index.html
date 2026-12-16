@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Learning activity</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <main>
+        <header><h1 id="title"></h1><div id="intro"></div></header>
+        <progress id="progress" value="0" max="1" aria-label="Learning progress"></progress>
+        <p id="position"></p>
+        <div id="article" hidden></div>
+        <section id="slide" aria-live="polite"></section>
+        <p id="status" role="status"></p>
+        <nav id="slide-navigation" aria-label="Slide navigation">
+            <button id="previous" type="button">Previous</button>
+            <button id="next" type="button">Next</button>
+        </nav>
+    </main>
+    <script type="application/json" id="content">COURSETITAN_CONTENT</script>
+    <script src="format.js"></script>
+    <script src="player.js"></script>
+</body>
+</html>

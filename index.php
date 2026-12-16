@@ -75,21 +75,38 @@ foreach ($categories as $id => $name) {
     $categoryoptions[] = ['id' => $id, 'name' => $name, 'selected' => $id == $default];
 }
 
-$PAGE->requires->js_call_amd('local_coursetitan/generator', 'init', [[
+$PAGE->requires->css('/local/coursetitan/styles.css');
+$PAGE->requires->js_call_amd('local_coursetitan/generator-lazy', 'init', [[
     'streamUrl' => (new moodle_url('/local/coursetitan/stream.php'))->out(false),
     'sesskey' => sesskey(),
+    'fresh' => optional_param('new', false, PARAM_BOOL),
+    'updateLabel' => get_string('savechanges'),
+    'createLabel' => get_string('scormreview_create', 'local_coursetitan'),
+    'userid' => $USER->id,
+    'draft' => optional_param('job', '', PARAM_ALPHANUM) ? [
+        'category' => $default, 'job' => required_param('job', PARAM_ALPHANUM),
+    ] : null,
+    'studioAssets' => (new moodle_url('/local/coursetitan/thirdparty/grapesjs/dist'))->out(false),
 ]]);
 
+$scormavailable = \local_coursetitan\scorm\activity_builder::available();
+
+$PAGE->add_header_action(html_writer::link(
+    new moodle_url('/local/coursetitan/library.php'),
+    get_string('generatedlibrary', 'local_coursetitan'),
+    ['class' => 'btn btn-primary']
+));
 echo $OUTPUT->header();
 echo $OUTPUT->render_from_template('local_coursetitan/generator', [
     'configured' => $hasprovider,
+    'scormavailable' => $scormavailable,
+    'cangenerate' => $hasprovider && $scormavailable,
     'issiteadmin' => is_siteadmin(),
     'settingsurl' => (new moodle_url('/admin/category.php', ['category' => 'local_coursetitan']))->out(false),
     'categories' => $categoryoptions,
     'accept' => implode(',', array_map(fn($e) => '.' . $e, source_extractor::EXTENSIONS)),
     'extensions' => implode(', ', source_extractor::EXTENSIONS),
     'providers' => $provideroptions,
-    'defaultprovider' => $activeprovider,
     'model' => $provider->get_model(),
     'visible' => (bool) get_config('local_coursetitan', 'coursevisible'),
 ]);

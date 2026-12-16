@@ -1,0 +1,44 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This file is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+<form method="get" action="{{url}}" class="card card-body mb-3">
+    <div class="row g-3 align-items-end">
+        <div class="col-lg">
+            <label class="form-label" for="ct-library-search">{{#str}} librarysearch, local_coursetitan {{/str}}</label>
+            <input type="search" class="form-control" id="ct-library-search" name="search" value="{{search}}">
+        </div>
+        <div class="col-sm-6 col-lg-auto">
+            <label class="form-label" for="ct-library-from">{{#str}} libraryfrom, local_coursetitan {{/str}}</label>
+            <input type="date" class="form-control" id="ct-library-from" name="from" value="{{from}}">
+        </div>
+        <div class="col-sm-6 col-lg-auto">
+            <label class="form-label" for="ct-library-to">{{#str}} libraryto, local_coursetitan {{/str}}</label>
+            <input type="date" class="form-control" id="ct-library-to" name="to" value="{{to}}">
+        </div>
+        <div class="col-sm-6 col-lg-auto">
+            <label class="form-label" for="ct-library-status">{{#str}} status, core {{/str}}</label>
+            <select class="form-select custom-select" id="ct-library-status" name="status">
+                <option value="">{{#str}} all, core {{/str}}</option>
+                <option value="draft" {{#draft}}selected{{/draft}}>{{#str}} librarystatusdraft, local_coursetitan {{/str}}</option>
+                <option value="published" {{#published}}selected{{/published}}>{{#str}} librarystatuspublished, local_coursetitan {{/str}}</option>
+            </select>
+        </div>
+        <div class="col-lg-auto d-flex flex-wrap gap-2">
+            <button class="btn btn-primary" type="submit">{{#str}} filter, core {{/str}}</button>
+            {{#filtered}}<a href="{{url}}" class="btn btn-outline-secondary">{{#str}} libraryclearfilters, local_coursetitan {{/str}}</a>{{/filtered}}
+        </div>
+    </div>
+</form>

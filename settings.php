@@ -24,6 +24,7 @@
 
 defined('MOODLE_INTERNAL') || die();
 
+use local_coursetitan\course_builder;
 use local_coursetitan\provider\factory;
 
 // Generator page, listed under Site administration > Courses.
@@ -99,6 +100,13 @@ if ($hassiteconfig) {
         5,
         PARAM_INT,
         4
+    ));
+    $settings->add(new admin_setting_configselect(
+        $p . 'quizpasspercent',
+        $s('quizpasspercent'),
+        $s('quizpasspercent_desc'),
+        course_builder::DEFAULT_QUIZ_PASS_PERCENT,
+        [0 => $s('quizpassnone'), 50 => '50%', 60 => '60%', 70 => '70%', 80 => '80%', 90 => '90%', 100 => '100%']
     ));
     $settings->add(new admin_setting_configtextarea($p . 'instructions', $s('instructions'), $s('instructions_desc'), ''));
 

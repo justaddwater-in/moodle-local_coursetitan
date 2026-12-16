@@ -1,0 +1,314 @@
+/* Plain-text SCORM formatting. User text is emitted as text nodes. */
+function coursetitanParagraph(container, tag, text) {
+    const paragraph = document.createElement(tag);
+    text.split(/(\*\*[^\n*]+\*\*)/).forEach((part, index) => {
+        if (index % 2) {
+            const bold = document.createElement('strong');
+            bold.textContent = part.slice(2, -2);
+            paragraph.append(bold);
+        } else {
+            paragraph.append(document.createTextNode(part));
+        }
+    });
+    container.append(paragraph);
+}
+
+function coursetitanArticleBody(container, body) {
+    body.split(/\n\s*\n/).filter(text => text.trim()).forEach(text => {
+        const lines = text.trim().split(/\r?\n/);
+        if (lines.every(line => /^[-*]\s+/.test(line))) {
+            const list = document.createElement('ul');
+            lines.forEach(line => coursetitanParagraph(list, 'li', line.replace(/^[-*]\s+/, '')));
+            container.append(list);
+        } else {
+            coursetitanParagraph(container, 'p', text);
+        }
+    });
+}
+
+/* Apply author-selected typography and externally linked text to a rendered block. */
+function coursetitanDecorate(block, format) {
+    if (!format) {
+        return;
+    }
+    coursetitanMarkText(block, format.marks);
+    const fonts = {sans: 'Arial, sans-serif', serif: 'Georgia, serif', mono: 'Consolas, monospace'};
+    if (Object.prototype.hasOwnProperty.call(fonts, format.font)) {
+        block.style.fontFamily = fonts[format.font];
+    }
+    if (Number.isInteger(format.size) && format.size >= 12 && format.size <= 72) {
+        block.style.fontSize = format.size + 'px';
+    }
+    if (format.color) { block.style.color = format.color; }
+    if (format.background) { block.style.backgroundColor = format.background; }
+    if (format.bold) { block.style.fontWeight = 'bold'; }
+    if (format.italic) { block.style.fontStyle = 'italic'; }
+    if (format.underline) { block.style.textDecoration = 'underline'; }
+    if (format.align) { block.style.textAlign = format.align; }
+    (format.links || []).forEach(({label, occurrence, url}) => {
+        if (!label || !/^https?:\/\//i.test(url)) {
+            return;
+        }
+        const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+        let node;
+        while ((node = walker.nextNode())) {
+            let at = -label.length;
+            while ((at = node.data.indexOf(label, at + label.length)) !== -1) {
+                if (occurrence-- !== 0) {
+                    continue;
+                }
+                if (!node.parentElement.closest('a,pre,code')) {
+                    const range = document.createRange();
+                    range.setStart(node, at);
+                    range.setEnd(node, at + label.length);
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.target = '_blank';
+                    link.rel = 'noopener noreferrer';
+                    range.surroundContents(link);
+                }
+                return;
+            }
+        }
+    });
+}
+
+function coursetitanImage(image) {
+    const picture = document.createElement('img');
+    picture.className = 'teaching-image image-' + (image.align || 'left');
+    picture.src = image.src;
+    picture.alt = image.alt;
+    if (image.width) { picture.style.width = image.width + '%'; }
+    if (image.radius !== undefined) { picture.style.borderRadius = image.radius + 'px'; }
+    if (!image.caption) { return picture; }
+    const figure = document.createElement('figure');
+    const caption = document.createElement('figcaption');
+    caption.textContent = image.caption;
+    figure.append(picture, caption);
+    return figure;
+}
+
+/* Render structured blocks using the shared learner theme and trusted DOM methods. */
+function coursetitanBlocks(container, blocks, placement) {
+    const elements = {video: 'figure', knowledgecheck: 'section', spacer: 'div', code: 'pre', takeaways: 'aside', reflection: 'aside', steps: 'ol', flip: 'details', table: 'table', heading: 'h3', text: 'div', callout: 'aside', quote: 'blockquote', divider: 'hr',
+        image: 'figure', imagetext: 'div', columns: 'div', accordion: 'details', worked: 'details', practice: 'details'};
+    (blocks || []).filter(block => !block.hidden && block.placement === placement).forEach(block => {
+        if (!Object.prototype.hasOwnProperty.call(elements, block.type)) {
+            return;
+        }
+        if (block.type === 'image' && !block.image) {
+            return;
+        }
+        const target = document.createElement(elements[block.type]);
+        target.className = 'ct-lesson-block ct-block-' + block.type;
+        if (block.type === 'video') {
+            const upload = block.video?.src;
+            const source = /^data:video\/(?:mp4|webm);base64,/.test(upload || '') ||
+                /^media\/[a-f0-9]{64}\.(?:mp4|webm)$/.test(upload || '') ? upload : block.url;
+            if (!source) { return; }
+            const caption = document.createElement('figcaption');
+            caption.textContent = block.text;
+            coursetitanDecorate(caption, block.format?.text);
+            const video = document.createElement('video');
+            video.controls = true;
+            video.preload = 'metadata';
+            const status = document.createElement('p');
+            status.className = 'ct-video-error';
+            status.setAttribute('role', 'status');
+            status.hidden = true;
+            video.addEventListener('error', () => {
+                video.hidden = true;
+                status.textContent = 'This video could not be played.';
+                status.hidden = false;
+            });
+            video.src = source;
+            video.setAttribute('aria-label', block.text);
+            target.append(caption, video, status);
+        } else if (block.type === 'knowledgecheck') {
+            coursetitanBlockText(target, block.text, block.format?.text);
+            const update = coursetitanQuestion(target, block, null, false, answer => update(answer, false));
+        } else if (block.type === 'heading') {
+            target.textContent = block.text;
+            coursetitanDecorate(target, block.format?.text);
+        } else if (block.type === 'steps' || block.type === 'table') {
+            block.text.split(/\r?\n/).forEach((line, index) => {
+                const row = document.createElement(block.type === 'steps' ? 'li' : 'tr');
+                if (block.type === 'steps') { row.textContent = line; }
+                else {
+                    line.split('|').forEach(value => {
+                        const cell = document.createElement(index === 0 ? 'th' : 'td');
+                        cell.textContent = value.trim();
+                        row.append(cell);
+                    });
+                }
+                target.append(row);
+            });
+            coursetitanDecorate(target, block.format?.text);
+        } else if (block.type === 'code') {
+            target.textContent = block.text;
+            coursetitanDecorate(target, block.format?.text);
+        } else if (target.tagName === 'DETAILS') {
+            const summary = document.createElement('summary');
+            summary.textContent = block.text;
+            coursetitanDecorate(summary, block.format?.text);
+            target.append(summary);
+            coursetitanBlockText(target, block.detail, block.format?.detail);
+        } else if (!['divider', 'spacer'].includes(block.type)) {
+            if (block.image && ['image', 'imagetext'].includes(block.type)) {
+                target.append(coursetitanImage(block.image));
+            }
+            if (block.type !== 'image') {
+                coursetitanBlockText(target, block.text, block.format?.text);
+            }
+            if (block.type === 'columns') {
+                coursetitanBlockText(target, block.detail, block.format?.detail);
+            }
+        }
+        container.append(target);
+    });
+}
+
+function coursetitanBlockText(target, text, format) {
+    const reading = document.createElement('div');
+    reading.className = 'ct-block-reading';
+    coursetitanArticleBody(reading, text || '');
+    coursetitanDecorate(reading, format);
+    target.append(reading);
+}
+
+function coursetitanMarkText(element, marks) {
+    const tags = {bold: 'strong', italic: 'em', underline: 'u', strike: 's', highlight: 'mark'};
+    for (const mark of marks || []) {
+        if (!mark.label || !Object.hasOwn(tags, mark.kind)) { continue; }
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+        const nodes = [];
+        let text = '';
+        while (walker.nextNode()) {
+            const node = walker.currentNode;
+            nodes.push({node, at: text.length});
+            text += node.data;
+        }
+        let offset = -mark.label.length;
+        for (let i = 0; i <= mark.occurrence; i++) {
+            offset = text.indexOf(mark.label, offset + mark.label.length);
+            if (offset < 0) { break; }
+        }
+        if (offset < 0) { continue; }
+        for (const {node, at} of nodes) {
+            const from = Math.max(0, offset - at);
+            const to = Math.min(node.length, offset + mark.label.length - at);
+            if (from >= to) { continue; }
+            const range = document.createRange();
+            range.setStart(node, from);
+            range.setEnd(node, to);
+            range.surroundContents(document.createElement(tags[mark.kind]));
+        }
+    }
+}
+
+/* Numeric answers keep resume data compact in SCORM 1.2. */
+function coursetitanQuizValid(q, answer) {
+    if (!Number.isInteger(answer) || answer < 0) { return false; }
+    const n = q.options.length;
+    if (q.kind === 'multi') { return answer > 0 && answer < 2 ** n; }
+    if (q.kind === 'fill') { return answer <= 1; }
+    if (q.kind === 'order' || q.kind === 'match') { return answer < n ** n; }
+    return answer < n;
+}
+
+function coursetitanQuizCorrect(q, answer) {
+    if (!coursetitanQuizValid(q, answer)) { return false; }
+    if (q.kind === 'multi') { return q.options.every((o, i) => o.is_correct === Boolean(answer & (1 << i))); }
+    if (q.kind === 'fill') { return answer === 1; }
+    if (q.kind === 'order' || q.kind === 'match') {
+        return q.options.every((_, i) => Math.floor(answer / q.options.length ** i) % q.options.length === i);
+    }
+    return q.options[answer].is_correct;
+}
+
+function coursetitanScore(questions, answers) {
+    return questions.reduce((score, q, i) => score + (coursetitanQuizCorrect(q, answers[i]) ? q.points || 1 : 0), 0);
+}
+
+function coursetitanPossible(questions) {
+    return questions.reduce((total, q) => total + (q.points || 1), 0);
+}
+
+/* All player layouts use the same controls, scoring and answer encoding. */
+function coursetitanQuestion(target, q, initial, completed, submit) {
+    const options = q.options;
+    const state = document.createElement('p');
+    state.className = 'feedback';
+    state.setAttribute('role', 'status');
+    const controls = [];
+    const sync = [];
+    function button(label, callback, className) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = label; b.className = className || '';
+        b.onclick = callback;
+        controls.push(b); target.append(b);
+        return b;
+    }
+    function field(title, input) {
+        const label = document.createElement('label');
+        label.className = 'ct-quiz-row';
+        label.append(input, ' ' + title);
+        controls.push(input); target.append(label);
+    }
+    if (q.kind === 'fill') {
+        const input = document.createElement('input');
+        input.type = 'text'; input.maxLength = 500;
+        field('Your answer', input);
+        button('Check answer', () => {
+            const answer = input.value.trim().toLowerCase();
+            if (answer) { submit(options.some(o => o.is_correct && o.text.trim().toLowerCase() === answer) ? 1 : 0); }
+        });
+    } else if (q.kind === 'multi') {
+        const boxes = options.map(o => {
+            const box = document.createElement('input');
+            box.type = 'checkbox'; field(o.text, box); return box;
+        });
+        button('Check answers', () => {
+            const mask = boxes.reduce((value, box, i) => value | (box.checked ? 1 << i : 0), 0);
+            if (mask) { submit(mask); }
+        });
+        sync.push(answer => boxes.forEach((box, i) => { box.checked = Boolean(answer & (1 << i)); }));
+    } else if (q.kind === 'order' || q.kind === 'match') {
+        const n = options.length;
+        const rows = options.map((o, i) => {
+            const select = document.createElement('select');
+            select.append(new Option('Choose…', ''));
+            for (let j = n - 1; j >= 0; j--) {
+                select.append(new Option(q.kind === 'match' ? options[j].pair : options[j].text, String(j)));
+            }
+            field(q.kind === 'match' ? o.text : 'Step ' + (i + 1), select);
+            return select;
+        });
+        button('Check answers', () => {
+            if (rows.some(row => row.value === '') || new Set(rows.map(row => row.value)).size !== n) {
+                state.textContent = 'Choose each answer once.'; return;
+            }
+            submit(rows.reduce((value, row, i) => value + Number(row.value) * n ** i, 0));
+        });
+        sync.push(answer => rows.forEach((row, i) => { row.value = answer === null ? '' : String(Math.floor(answer / n ** i) % n); }));
+    } else {
+        options.forEach((o, i) => {
+            const b = button(o.text, () => submit(i), 'option');
+            sync.push(answer => b.setAttribute('aria-pressed', String(answer === i)));
+        });
+    }
+    target.append(state);
+    function update(answer, finished) {
+        sync.forEach(fn => fn(answer));
+        controls.forEach(input => { input.disabled = finished || (q.retry === false && answer !== null); });
+        if (answer === null) { state.textContent = ''; return; }
+        const correct = coursetitanQuizCorrect(q, answer);
+        let feedback = '';
+        if (!q.kind || ['choice', 'binary'].includes(q.kind)) { feedback = options[answer]?.feedback || ''; }
+        if (q.kind === 'multi') { feedback = options.filter((o, i) => answer & (1 << i)).map(o => o.feedback).join(' '); }
+        if (q.kind === 'fill') { feedback = options.find(o => o.is_correct === correct)?.feedback || ''; }
+        state.textContent = (correct ? 'Correct. ' : 'Not quite. ') + feedback;
+    }
+    update(initial, completed);
+    return update;
+}

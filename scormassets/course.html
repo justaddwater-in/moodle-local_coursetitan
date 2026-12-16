@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Course</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <header class="coursebar">
+        <div class="course-heading">
+            <h1 id="course-title"></h1>
+            <span id="position"></span>
+        </div>
+        <nav class="controls" aria-label="Screen navigation">
+            <button id="contents-toggle" type="button" aria-controls="contents" aria-expanded="false">Units</button>
+            <button id="previous" type="button">Previous</button>
+            <button id="next" type="button">Next</button>
+            <button id="fullscreen" type="button" hidden>Full screen</button>
+        </nav>
+        <p id="status" role="status"></p>
+    </header>
+    <main id="course-main">
+        <nav id="contents" class="viewport" aria-label="Course units">
+            <div class="course-progress">
+                <span>Course progress</span>
+                <progress id="progress" value="0" max="1" aria-label="Screens visited"></progress>
+            </div>
+            <ol id="contents-list"></ol>
+        </nav>
+        <section id="viewport" class="viewport" aria-label="Course content" tabindex="0">
+            <div id="screen"></div>
+        </section>
+    </main>
+    <script type="application/json" id="content">COURSETITAN_CONTENT</script>
+    <script src="format.js"></script>
+    <script src="player.js"></script>
+</body>
+</html>
